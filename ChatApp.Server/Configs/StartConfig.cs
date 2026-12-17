@@ -23,6 +23,7 @@ namespace ChatApp.Server.Configs
             services.AddScoped<IMessageRepository, MessageRepository>();
             services.AddScoped<IRecipientRepository, RecipientRepository>();
             services.AddScoped<IAdminRepository, AdminRepository>();
+            services.AddScoped<IUserPushSubscriptionRepository, UserPushSubscriptionRepository>();
         }
 
         public static void ConfigureServices(this IServiceCollection services)
@@ -35,8 +36,13 @@ namespace ChatApp.Server.Configs
             services.AddScoped<IRequestService, RequestService>();
             services.AddScoped<IMessageService, MessageService>();
             services.AddScoped<IAdminService, AdminService>();
+            services.AddScoped<IPushNotificationService, PushNotificationService>();
 
             services.AddHttpClient<IGiphyService, GiphyService>();
+            services.AddHttpClient("PushAlert", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
             services.AddHttpContextAccessor();
 
             services.AddSingleton<IFirebaseStorageService>(s => new FirebaseStorageService(StorageClient.Create()));

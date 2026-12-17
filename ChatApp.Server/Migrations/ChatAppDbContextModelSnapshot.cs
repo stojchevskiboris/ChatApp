@@ -322,6 +322,38 @@ namespace ChatApp.Server.Migrations
                     b.ToTable("UserContact");
                 });
 
+            modelBuilder.Entity("ChatApp.Server.Domain.Models.UserPushSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubscriberId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubscriberId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserPushSubscriptions");
+                });
+
             modelBuilder.Entity("ChatApp.Server.Domain.Models.Group", b =>
                 {
                     b.HasOne("ChatApp.Server.Domain.Models.User", "CreatedByUser")
@@ -449,6 +481,17 @@ namespace ChatApp.Server.Migrations
                         .IsRequired();
 
                     b.Navigation("Contact");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ChatApp.Server.Domain.Models.UserPushSubscription", b =>
+                {
+                    b.HasOne("ChatApp.Server.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });

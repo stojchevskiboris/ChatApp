@@ -14,13 +14,19 @@ namespace ChatApp.Server.Controllers
     {
         private readonly IUserService _userService;
         private readonly IFirebaseStorageService _firebaseStorageService;
+        private readonly IPushNotificationService _pushNotificationService;
         private readonly ILogger<UsersController> _logger;
 
-        public UsersController(IUserService userService, ILogger<UsersController> logger, IFirebaseStorageService firebaseStorageService)
+        public UsersController(
+            IUserService userService,
+            ILogger<UsersController> logger,
+            IFirebaseStorageService firebaseStorageService,
+            IPushNotificationService pushNotificationService)
         {
             _userService = userService;
             _logger = logger;
             _firebaseStorageService = firebaseStorageService;
+            _pushNotificationService = pushNotificationService;
         }
 
         [HttpGet("GetC")]
@@ -172,6 +178,32 @@ namespace ChatApp.Server.Controllers
         {
             var result = _userService.UpdateContactsLastActive();
             return result;
+        }
+
+        [HttpPost("RegisterPushSubscription")]
+        [Authorize]
+        public IActionResult RegisterPushSubscription(PushSubscriptionModel model)
+        {
+            if (string.IsNullOrWhiteSpace(model?.SubscriberId))
+            {
+                return BadRequest("SubscriberId is required");
+            }
+
+            _pushNotificationService.RegisterSubscription(model.SubscriberId);
+            return Ok(true);
+        }
+
+        [HttpPost("RemovePushSubscription")]
+        [Authorize]
+        public IActionResult RemovePushSubscription(PushSubscriptionModel model)
+        {
+            if (string.IsNullOrWhiteSpace(model?.SubscriberId))
+            {
+                return Ok(false);
+            }
+
+            _pushNotificationService.RemoveSubscription(model.SubscriberId);
+            return Ok(true);
         }
 
         #region Authorization

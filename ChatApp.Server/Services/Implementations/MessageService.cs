@@ -7,6 +7,7 @@ using ChatApp.Server.Services.Interfaces;
 using ChatApp.Server.Services.Mappers;
 using ChatApp.Server.Services.ViewModels.Media;
 using ChatApp.Server.Services.ViewModels.Messages;
+using Serilog;
 
 namespace ChatApp.Server.Services.Implementations
 {
@@ -15,15 +16,21 @@ namespace ChatApp.Server.Services.Implementations
         private readonly IMessageRepository _messageRepository;
         private readonly IUserRepository _userRepository;
         private readonly IRecipientRepository _recipientRepository;
+        private readonly IDictionary<string, int> _connection;
+        private readonly IPushNotificationService _pushNotificationService;
 
         public MessageService(
             IMessageRepository messageRepository,
             IUserRepository userRepository,
-            IRecipientRepository recipientRepository)
+            IRecipientRepository recipientRepository,
+            IDictionary<string, int> connection,
+            IPushNotificationService pushNotificationService)
         {
             _messageRepository = messageRepository;
             _userRepository = userRepository;
             _recipientRepository = recipientRepository;
+            _connection = connection;
+            _pushNotificationService = pushNotificationService;
         }
 
         public List<MessageViewModel> SearchMessages(MessageSearchModel model)
@@ -103,12 +110,78 @@ namespace ChatApp.Server.Services.Implementations
                     _messageRepository.Update(message);
                 }
 
+                NotifyRecipientIfOffline(sender, userRecipient, model);
+
                 return message.Id;
             }
             catch
             {
                 return 0;
             }
+        }
+
+        private void NotifyRecipientIfOffline(User sender, User userRecipient, MessageViewModel model)
+        {
+            try
+            {
+                if (userRecipient.Id == sender.Id)
+                {
+                    return;
+                }
+
+                bool isRecipientOnline = _connection.Any(x => x.Value == userRecipient.Id);
+                if (isRecipientOnline)
+                {
+                    return;
+                }
+
+                var senderName = $"{sender.FirstName} {sender.LastName}".Trim();
+                if (string.IsNullOrWhiteSpace(senderName))
+                {
+                    senderName = sender.Username;
+                }
+
+                var messagePreview = BuildMessagePreview(model);
+                _pushNotificationService.QueueNewMessageNotification(
+                    userRecipient.Id,
+                    senderName,
+                    messagePreview,
+                    sender.ProfilePicture?.Url);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error occurred while notifying recipient if offline");
+            }
+        }
+
+        private static string BuildMessagePreview(MessageViewModel model)
+        {
+            if (model.HasMedia)
+            {
+                var fileType = model.Media?.FileType?.ToLowerInvariant() ?? string.Empty;
+                if (fileType == "image/gif")
+                {
+                    return "Sent a GIF";
+                }
+                if (fileType.StartsWith("image/"))
+                {
+                    return "Sent a photo";
+                }
+                if (fileType.StartsWith("video/"))
+                {
+                    return "Sent a video";
+                }
+                if (fileType.StartsWith("audio/"))
+                {
+                    return "Sent an audio message";
+                }
+
+                return "Sent an attachment";
+            }
+
+            return string.IsNullOrWhiteSpace(model.Content)
+                ? "Sent a message"
+                : model.Content.Trim();
         }
 
         private Recipient EnsureRecipient(User sender, User userRecipient)

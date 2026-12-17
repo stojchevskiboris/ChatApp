@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -11,7 +12,7 @@ using ChatApp.Server.Hubs;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- Configuration Section ---
-AppParameters.ConnectionString = builder.Configuration.GetConnectionString("devDb") ?? "";
+AppParameters.ConnectionString = builder.Configuration.GetConnectionString("prodDb") ?? "";
 builder.Services.AddDbContext<ChatAppDbContext>(options =>
     options.UseSqlServer(AppParameters.ConnectionString));
 
@@ -25,7 +26,7 @@ builder.Services.ConfigureServices();
 
 // --- SignalR Registration ---
 builder.Services.AddSignalR();
-builder.Services.AddSingleton<IDictionary<string, int>>(opt => new Dictionary<string, int>());
+builder.Services.AddSingleton<IDictionary<string, int>>(opt => new ConcurrentDictionary<string, int>());
 
 // --- Validators Registration ---
 builder.Services.ConfigureValidators();

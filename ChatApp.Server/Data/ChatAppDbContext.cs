@@ -16,6 +16,7 @@ namespace ChatApp.Server.Data
         public DbSet<Media> Media { get; set; }
         public DbSet<Recipient> Recipients { get; set; }
         public DbSet<Request> Requests { get; set; }
+        public DbSet<UserPushSubscription> UserPushSubscriptions { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -68,6 +69,17 @@ namespace ChatApp.Server.Data
                 .WithMany()
                 .HasForeignKey(r => r.UserToId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // UserPushSubscription relationships
+            modelBuilder.Entity<UserPushSubscription>()
+                .HasOne(ups => ups.User)
+                .WithMany()
+                .HasForeignKey(ups => ups.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<UserPushSubscription>()
+                .HasIndex(ups => ups.SubscriberId)
+                .IsUnique();
 
             // Eager loading
             modelBuilder.Entity<User>()

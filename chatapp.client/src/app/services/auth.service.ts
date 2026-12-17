@@ -7,6 +7,7 @@ import { UserRegisterModel } from '../models/user-register-model';
 import { UserLoginModel } from '../models/user-login-model';
 import { ToastrService } from 'ngx-toastr';
 import { SignalRService } from './signalr.service';
+import { PushNotificationService } from './push-notification.service';
 
 @Injectable({
   providedIn: 'root'
@@ -97,6 +98,9 @@ export class AuthService {
   }
 
   logout(showInfo: boolean = true) {
+    const pushNotificationService = this.injector.get(PushNotificationService);
+    pushNotificationService.unregisterCurrentDevice(this.getToken());
+
     this.disconnectSignalR();
 
     localStorage.clear();

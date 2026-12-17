@@ -6,6 +6,7 @@ import { UserViewModel } from '../../models/user-view-model';
 import { AuthService } from '../../services/auth.service';
 import { interval, Subscription } from 'rxjs';
 import { SignalRService } from '../../services/signalr.service';
+import { PushNotificationService } from '../../services/push-notification.service';
 import { ToastrService } from 'ngx-toastr';
 import { MessageViewModel } from '../../models/message-view-model';
 import { RecentChatViewModel } from '../../models/recent-chat-view-model';
@@ -44,6 +45,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     private router: Router,
     private userService: UserService,
     private signalrService: SignalRService,
+    private pushNotificationService: PushNotificationService,
     private toastr: ToastrService,
     private authService: AuthService,
     private cdr: ChangeDetectorRef,
@@ -87,6 +89,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     if (this.userId) {
       this.getUserDetails();
       this.getContactIds();
+      this.pushNotificationService.initAndSync();
     }
     this.connectSignalR();
 
