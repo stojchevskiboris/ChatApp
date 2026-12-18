@@ -9,7 +9,7 @@ namespace ChatApp.Server.Services.Implementations
 {
     public class PushNotificationService : IPushNotificationService
     {
-        private const string PushAlertSendUrl = "https://api.pushalert.co/rest/v2/web-push/send";
+        private const string PushAlertSendUrl = "https://api.pushalert.co/rest/v1/send";
         private const int MaxTitleLength = 64;
         private const int MaxMessageLength = 192;
 

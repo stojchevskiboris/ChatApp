@@ -132,7 +132,7 @@ namespace ChatApp.Server.Services.Implementations
                 bool isRecipientOnline = _connection.Any(x => x.Value == userRecipient.Id);
                 if (isRecipientOnline)
                 {
-                    // return;
+                    return;
                 }
 
                 var senderName = $"{sender.FirstName} {sender.LastName}".Trim();
