@@ -1,0 +1,89 @@
+<div *ngIf="loading" class="loading-container flex-content-center">
+  <mat-progress-spinner color="primary" mode="indeterminate"></mat-progress-spinner>
+</div>
+
+<div class="mt-4">
+  <h2>Push Subscriptions Registry</h2>
+
+  <div class="row bg-secondary-subtle p-3 g-3 mb-3 mt-3 rounded">
+    <div class="col-md-4">
+      <label class="form-label">User ID</label>
+      <input type="number" [(ngModel)]="searchModel.userId" name="userId" class="form-control"
+        (keyup.enter)="search()" (change)="search()">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Username</label>
+      <input type="text" [(ngModel)]="searchModel.username" name="username" class="form-control"
+        (keyup.enter)="search()" (change)="search()">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Subscriber ID</label>
+      <input type="text" [(ngModel)]="searchModel.subscriberId" name="subscriberId" class="form-control"
+        (keyup.enter)="search()" (change)="search()">
+    </div>
+    <div class="col-12 d-flex justify-content-between">
+      <div>
+        <button type="submit" class="btn btn-outline-primary me-2" (click)="search()">Search</button>
+        <button type="button" class="btn btn-outline-secondary" (click)="resetFilters()">Reset Filters</button>
+      </div>
+      <div>
+        <button class="btn btn-primary" (click)="addSubscription()">Add Subscription</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12">
+      <div class="table-responsive">
+        <table class="table table-bordered table-striped w-100 mb-0">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th class="cursor-pointer" (click)="setSort('id')">
+                ID <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'id'"></app-sort-arrow>
+              </th>
+              <th class="cursor-pointer" (click)="setSort('userid')">
+                User ID <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'userid'"></app-sort-arrow>
+              </th>
+              <th class="cursor-pointer" (click)="setSort('username')">
+                User <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'username'"></app-sort-arrow>
+              </th>
+              <th class="cursor-pointer" (click)="setSort('subscriberid')">
+                Subscriber ID <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'subscriberid'"></app-sort-arrow>
+              </th>
+              <th class="cursor-pointer" (click)="setSort('createdat')">
+                Created At <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'createdat'"></app-sort-arrow>
+              </th>
+              <th class="cursor-pointer" (click)="setSort('modifiedat')">
+                Modified At <app-sort-arrow [isAsc]="isAsc" *ngIf="searchModel.sortColumn === 'modifiedat'"></app-sort-arrow>
+              </th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let sub of pagedResult?.items; let i = index">
+              <td>{{ searchModel.page * searchModel.size + i + 1 }}</td>
+              <td>{{ sub.id }}</td>
+              <td>{{ sub.userId }}</td>
+              <td>{{ sub.username }}<span *ngIf="sub.firstName || sub.lastName"> ({{ sub.firstName }} {{ sub.lastName }})</span></td>
+              <td class="text-break">{{ sub.subscriberId }}</td>
+              <td>{{ sub.createdAt | date:'short' }}</td>
+              <td>{{ sub.modifiedAt | date:'short' }}</td>
+              <td class="text-nowrap">
+                <button class="btn btn-outline-secondary btn-sm me-2" (click)="editSubscription(sub.id)">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button class="btn btn-outline-danger btn-sm" (click)="deleteSubscription(sub.id)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <mat-paginator [length]="pagedResult?.totalCount || 0" [pageSize]="searchModel.size"
+        [pageSizeOptions]="[10, 20, 50, 100]" [showFirstLastButtons]="true" (page)="pageChanged($event)">
+      </mat-paginator>
+    </div>
+  </div>
+</div>

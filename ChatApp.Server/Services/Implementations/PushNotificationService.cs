@@ -9,7 +9,7 @@ namespace ChatApp.Server.Services.Implementations
 {
     public class PushNotificationService : IPushNotificationService
     {
-        private const string PushAlertSendUrl = "https://api.pushalert.co/rest/v1/send";
+        private const string PushAlertSendUrl = "https://api.pushalert.co/rest/v2/web-push/send";
         private const int MaxTitleLength = 64;
         private const int MaxMessageLength = 192;
 
@@ -132,7 +132,7 @@ namespace ChatApp.Server.Services.Implementations
                 {
                     Content = new FormUrlEncodedContent(formData)
                 };
-                request.Headers.TryAddWithoutValidation("Authorization", $"api_key={apiKey}");
+                request.Headers.TryAddWithoutValidation("Authorization", $"api_key={apiKey.Trim()}");
 
                 var httpClient = httpClientFactory.CreateClient("PushAlert");
                 using var response = await httpClient.SendAsync(request);
@@ -148,7 +148,13 @@ namespace ChatApp.Server.Services.Implementations
                 if (doc.RootElement.TryGetProperty("success", out var successProp) && successProp.ValueKind == JsonValueKind.False)
                 {
                     logger.LogWarning("PushAlert API failed to send notification: {Body}", responseBody);
+                    return;
                 }
+
+                logger.LogInformation("PushAlert notification sent to {Count} subscriber(s) [{Subscribers}]: {Body}",
+                    subscriberIds.Count,
+                    string.Join(", ", subscriberIds),
+                    responseBody);
             }
             catch (Exception ex)
             {

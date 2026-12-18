@@ -8,4 +8,5 @@ export enum SectionEnum {
     Recipients = 7,
     Requests = 8,
     QueryEditor = 9,
+    PushSubscriptions = 10,
   }  

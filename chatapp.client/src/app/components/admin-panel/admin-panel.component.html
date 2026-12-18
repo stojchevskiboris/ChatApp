@@ -67,6 +67,12 @@
                         <span matLine>Requests</span>
                     </mat-list-item>
 
+                    <mat-list-item (click)="selectedSection = sectionEnum.PushSubscriptions"
+                        [class.selected]="selectedSection === sectionEnum.PushSubscriptions">
+                        <mat-icon matListIcon>notifications_active</mat-icon>
+                        <span matLine>Push Subscriptions</span>
+                    </mat-list-item>
+
                     <mat-list-item (click)="selectedSection = sectionEnum.QueryEditor"
                         [class.selected]="selectedSection === sectionEnum.QueryEditor">
                         <mat-icon matListIcon>terminal</mat-icon>
@@ -85,6 +91,7 @@
                     <app-media-registry *ngSwitchCase="sectionEnum.Media"></app-media-registry>
                     <app-recipients-registry *ngSwitchCase="sectionEnum.Recipients"></app-recipients-registry>
                     <app-requests-registry *ngSwitchCase="sectionEnum.Requests"></app-requests-registry>
+                    <app-push-subscriptions-registry *ngSwitchCase="sectionEnum.PushSubscriptions"></app-push-subscriptions-registry>
                     <app-query-editor *ngSwitchCase="sectionEnum.QueryEditor"></app-query-editor>
                     <p *ngSwitchDefault>Select a registry from the left pane.</p>
                 </ng-container>

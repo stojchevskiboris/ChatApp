@@ -47,5 +47,11 @@ namespace ChatApp.Server.Data.Interfaces
         Request GetRequestById(int id);
         bool DeleteRequest(int id);
         #endregion
+
+        #region PushSubscriptions
+        IQueryable<UserPushSubscription> PushSubscriptionsQueryable();
+        UserPushSubscription? GetPushSubscriptionById(int id);
+        bool DeletePushSubscription(int id);
+        #endregion
     }
 }

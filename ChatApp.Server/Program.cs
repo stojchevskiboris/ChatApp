@@ -12,7 +12,8 @@ using ChatApp.Server.Hubs;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- Configuration Section ---
-AppParameters.ConnectionString = builder.Configuration.GetConnectionString("prodDb") ?? "";
+var activeDbConnection = builder.Configuration.GetSection("AppSettings")?["ActiveDbConnection"] ?? "prodDb";
+AppParameters.ConnectionString = builder.Configuration.GetConnectionString(activeDbConnection) ?? "";
 builder.Services.AddDbContext<ChatAppDbContext>(options =>
     options.UseSqlServer(AppParameters.ConnectionString));
 

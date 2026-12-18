@@ -4,6 +4,7 @@ using ChatApp.Server.Services.ViewModels.Common;
 using ChatApp.Server.Services.ViewModels.Groups;
 using ChatApp.Server.Services.ViewModels.Media;
 using ChatApp.Server.Services.ViewModels.Messages;
+using ChatApp.Server.Services.ViewModels.PushSubscriptions;
 using ChatApp.Server.Services.ViewModels.Recipients;
 using ChatApp.Server.Services.ViewModels.Requests;
 using ChatApp.Server.Services.ViewModels.Users;
@@ -63,6 +64,13 @@ namespace ChatApp.Server.Services.Interfaces
         #region Roles
         PagedResult<UserAdminModel> SearchRoles(RoleSearchModel model);
         bool UpdateUserRole(RoleUpdateModel model);
+        #endregion
+
+        #region PushSubscriptions
+        PagedResult<UserPushSubscriptionViewModel> SearchPushSubscriptions(UserPushSubscriptionSearchModel model);
+        UserPushSubscriptionViewModel GetPushSubscriptionById(int id);
+        UserPushSubscriptionViewModel SaveOrUpdatePushSubscription(SaveUserPushSubscriptionModel model);
+        bool DeletePushSubscription(int id);
         #endregion
 
         #region QueryEditor

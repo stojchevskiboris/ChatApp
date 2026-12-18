@@ -17,6 +17,8 @@ import { RequestSearchModel } from '../models/request-search-model';
 import { UpdateRequestModel } from '../models/update-request-model';
 import { RoleSearchModel } from '../models/role-search-model';
 import { RoleUpdateModel } from '../models/role-update-model';
+import { UserPushSubscriptionSearchModel } from '../models/user-push-subscription-search-model';
+import { SaveUserPushSubscriptionModel } from '../models/save-user-push-subscription-model';
 
 @Injectable({
   providedIn: 'root'
@@ -199,6 +201,21 @@ export class AdminService {
   }
   updateUserRole(model: RoleUpdateModel): Observable<any> {
     return this.dataService.post<any>('/Admin/UpdateUserRole', model).pipe(tap(r => r));
+  }
+  //#endregion
+
+  //#region PushSubscriptions
+  searchPushSubscriptions(searchModel: UserPushSubscriptionSearchModel): Observable<any> {
+    return this.dataService.post<any>('/Admin/SearchPushSubscriptions', searchModel).pipe(tap(r => r));
+  }
+  getPushSubscriptionById(id: number): Observable<any> {
+    return this.dataService.post<any>('/Admin/GetPushSubscriptionById', { id }).pipe(tap(r => r));
+  }
+  saveOrUpdatePushSubscription(model: SaveUserPushSubscriptionModel): Observable<any> {
+    return this.dataService.post<any>('/Admin/SaveOrUpdatePushSubscription', model).pipe(tap(r => r));
+  }
+  deletePushSubscription(id: number): Observable<any> {
+    return this.dataService.post<any>('/Admin/DeletePushSubscription', { id }).pipe(tap(r => r));
   }
   //#endregion
 

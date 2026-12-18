@@ -12,6 +12,7 @@ using ChatApp.Server.Services.ViewModels.Common;
 using ChatApp.Server.Services.ViewModels.Groups;
 using ChatApp.Server.Services.ViewModels.Media;
 using ChatApp.Server.Services.ViewModels.Messages;
+using ChatApp.Server.Services.ViewModels.PushSubscriptions;
 using ChatApp.Server.Services.ViewModels.Recipients;
 using ChatApp.Server.Services.ViewModels.Requests;
 using ChatApp.Server.Services.ViewModels.Users;
@@ -26,19 +27,22 @@ namespace ChatApp.Server.Services.Implementations
         private readonly IGroupRepository _groupRepository;
         private readonly IGroupUserRepository _groupUserRepository;
         private readonly IRequestRepository _requestRepository;
+        private readonly IUserPushSubscriptionRepository _pushSubscriptionRepository;
 
         public AdminService(
             IUserRepository userRepository,
             IAdminRepository adminRepository,
             IGroupRepository groupRepository,
             IGroupUserRepository groupUserRepository,
-            IRequestRepository requestRepository)
+            IRequestRepository requestRepository,
+            IUserPushSubscriptionRepository pushSubscriptionRepository)
         {
             _userRepository = userRepository;
             _adminRepository = adminRepository;
             _groupRepository = groupRepository;
             _groupUserRepository = groupUserRepository;
             _requestRepository = requestRepository;
+            _pushSubscriptionRepository = pushSubscriptionRepository;
         }
 
         public UserRoleViewModel GetCurrentUserRole()
@@ -504,6 +508,139 @@ namespace ChatApp.Server.Services.Implementations
             user.ModifiedAt = DateTime.UtcNow;
             _userRepository.Update(user);
             return true;
+        }
+        #endregion
+
+        #region PushSubscriptions
+        public PagedResult<UserPushSubscriptionViewModel> SearchPushSubscriptions(UserPushSubscriptionSearchModel model)
+        {
+            AuthorizeModeratorOrAdmin();
+            var query = _adminRepository.PushSubscriptionsQueryable();
+
+            if (model.UserId.HasValue && model.UserId.Value > 0)
+                query = query.Where(x => x.UserId == model.UserId.Value);
+            if (!string.IsNullOrWhiteSpace(model.Username))
+                query = query.Where(x => x.User != null && x.User.Username.Contains(model.Username));
+            if (!string.IsNullOrWhiteSpace(model.SubscriberId))
+                query = query.Where(x => x.SubscriberId.Contains(model.SubscriberId));
+
+            var isDesc = string.Equals(model.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(model.SortColumn))
+            {
+                switch (model.SortColumn.ToLower())
+                {
+                    case "userid":
+                        query = isDesc ? query.OrderByDescending(e => e.UserId) : query.OrderBy(e => e.UserId);
+                        break;
+                    case "username":
+                        query = isDesc ? query.OrderByDescending(e => e.User.Username) : query.OrderBy(e => e.User.Username);
+                        break;
+                    case "subscriberid":
+                        query = isDesc ? query.OrderByDescending(e => e.SubscriberId) : query.OrderBy(e => e.SubscriberId);
+                        break;
+                    case "createdat":
+                        query = isDesc ? query.OrderByDescending(e => e.CreatedAt) : query.OrderBy(e => e.CreatedAt);
+                        break;
+                    case "modifiedat":
+                        query = isDesc ? query.OrderByDescending(e => e.ModifiedAt) : query.OrderBy(e => e.ModifiedAt);
+                        break;
+                    default:
+                        query = isDesc ? query.OrderByDescending(e => e.Id) : query.OrderBy(e => e.Id);
+                        break;
+                }
+            }
+            else
+            {
+                query = query.OrderBy(e => e.Id);
+            }
+
+            var total = query.Count();
+            var items = query.Skip(model.Page * model.Size).Take(model.Size).ToList();
+            return new PagedResult<UserPushSubscriptionViewModel>
+            {
+                TotalCount = total,
+                Items = items.Select(MapPushSubscriptionToViewModel).ToList()
+            };
+        }
+
+        private static UserPushSubscriptionViewModel MapPushSubscriptionToViewModel(UserPushSubscription item)
+        {
+            return new UserPushSubscriptionViewModel
+            {
+                Id = item.Id,
+                UserId = item.UserId,
+                Username = item.User?.Username ?? string.Empty,
+                FirstName = item.User?.FirstName ?? string.Empty,
+                LastName = item.User?.LastName ?? string.Empty,
+                SubscriberId = item.SubscriberId,
+                CreatedAt = item.CreatedAt,
+                ModifiedAt = item.ModifiedAt
+            };
+        }
+
+        public UserPushSubscriptionViewModel GetPushSubscriptionById(int id)
+        {
+            AuthorizeModeratorOrAdmin();
+            var item = _adminRepository.GetPushSubscriptionById(id);
+            if (item == null) throw new CustomException("Push subscription not found");
+            return MapPushSubscriptionToViewModel(item);
+        }
+
+        public UserPushSubscriptionViewModel SaveOrUpdatePushSubscription(SaveUserPushSubscriptionModel model)
+        {
+            AuthorizeModeratorOrAdmin();
+            if (model == null) throw new CustomException("Invalid model");
+            if (model.UserId <= 0) throw new CustomException("Valid User ID is required");
+            if (string.IsNullOrWhiteSpace(model.SubscriberId)) throw new CustomException("Subscriber ID is required");
+
+            var user = _adminRepository.GetUserById(model.UserId);
+            if (user == null) throw new CustomException("User not found");
+
+            var normalizedSubscriberId = model.SubscriberId.Trim();
+
+            if (model.Id.HasValue && model.Id.Value > 0)
+            {
+                var existing = _adminRepository.GetPushSubscriptionById(model.Id.Value);
+                if (existing == null) throw new CustomException("Push subscription not found");
+
+                var duplicate = _adminRepository.PushSubscriptionsQueryable()
+                    .Any(x => x.SubscriberId == normalizedSubscriberId && x.Id != existing.Id);
+                if (duplicate) throw new CustomException("Subscriber ID already exists");
+
+                existing.UserId = model.UserId;
+                existing.SubscriberId = normalizedSubscriberId;
+                existing.ModifiedAt = DateTime.UtcNow;
+                _pushSubscriptionRepository.Update(existing);
+
+                var updated = _adminRepository.GetPushSubscriptionById(existing.Id) ?? existing;
+                return MapPushSubscriptionToViewModel(updated);
+            }
+            else
+            {
+                var duplicate = _adminRepository.PushSubscriptionsQueryable()
+                    .Any(x => x.SubscriberId == normalizedSubscriberId);
+                if (duplicate) throw new CustomException("Subscriber ID already exists");
+
+                var entity = new UserPushSubscription
+                {
+                    UserId = model.UserId,
+                    SubscriberId = normalizedSubscriberId,
+                    CreatedAt = DateTime.UtcNow,
+                    ModifiedAt = DateTime.UtcNow
+                };
+                _pushSubscriptionRepository.Create(entity);
+
+                var created = _adminRepository.GetPushSubscriptionById(entity.Id) ?? entity;
+                return MapPushSubscriptionToViewModel(created);
+            }
+        }
+
+        public bool DeletePushSubscription(int id)
+        {
+            AuthorizeModeratorOrAdmin();
+            var item = _adminRepository.GetPushSubscriptionById(id);
+            if (item == null) throw new CustomException("Push subscription not found");
+            return _adminRepository.DeletePushSubscription(id);
         }
         #endregion
 

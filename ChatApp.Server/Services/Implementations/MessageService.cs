@@ -110,7 +110,7 @@ namespace ChatApp.Server.Services.Implementations
                     _messageRepository.Update(message);
                 }
 
-                NotifyRecipientIfOffline(sender, userRecipient, model);
+                NotifyRecipient(sender, userRecipient, model);
 
                 return message.Id;
             }
@@ -120,7 +120,7 @@ namespace ChatApp.Server.Services.Implementations
             }
         }
 
-        private void NotifyRecipientIfOffline(User sender, User userRecipient, MessageViewModel model)
+        private void NotifyRecipient(User sender, User userRecipient, MessageViewModel model)
         {
             try
             {
@@ -132,7 +132,7 @@ namespace ChatApp.Server.Services.Implementations
                 bool isRecipientOnline = _connection.Any(x => x.Value == userRecipient.Id);
                 if (isRecipientOnline)
                 {
-                    return;
+                    // return;
                 }
 
                 var senderName = $"{sender.FirstName} {sender.LastName}".Trim();
@@ -150,7 +150,7 @@ namespace ChatApp.Server.Services.Implementations
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Error occurred while notifying recipient if offline");
+                Log.Error(ex, "Error occurred while sending push notification to recipient");
             }
         }
 

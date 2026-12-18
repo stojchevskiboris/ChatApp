@@ -6,6 +6,7 @@ using ChatApp.Server.Services.ViewModels.Common;
 using ChatApp.Server.Services.ViewModels.Groups;
 using ChatApp.Server.Services.ViewModels.Media;
 using ChatApp.Server.Services.ViewModels.Messages;
+using ChatApp.Server.Services.ViewModels.PushSubscriptions;
 using ChatApp.Server.Services.ViewModels.Recipients;
 using ChatApp.Server.Services.ViewModels.Requests;
 using ChatApp.Server.Services.ViewModels.Users;
@@ -443,6 +444,64 @@ namespace ChatApp.Server.Controllers
             try
             {
                 var result = _adminService.UpdateUserRole(model);
+                return Ok(new { success = result });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+        #endregion
+
+        #region PushSubscriptions
+        [HttpPost("SearchPushSubscriptions")]
+        public IActionResult SearchPushSubscriptions([FromBody] UserPushSubscriptionSearchModel model)
+        {
+            try
+            {
+                var result = _adminService.SearchPushSubscriptions(model);
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("GetPushSubscriptionById")]
+        public IActionResult GetPushSubscriptionById([FromBody] HttpRequestIdModel model)
+        {
+            try
+            {
+                var result = _adminService.GetPushSubscriptionById(model.Id);
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("SaveOrUpdatePushSubscription")]
+        public IActionResult SaveOrUpdatePushSubscription([FromBody] SaveUserPushSubscriptionModel model)
+        {
+            try
+            {
+                var result = _adminService.SaveOrUpdatePushSubscription(model);
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("DeletePushSubscription")]
+        public IActionResult DeletePushSubscription([FromBody] HttpRequestIdModel model)
+        {
+            try
+            {
+                var result = _adminService.DeletePushSubscription(model.Id);
                 return Ok(new { success = result });
             }
             catch (Exception ex)

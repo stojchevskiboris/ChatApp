@@ -46,6 +46,8 @@ import { MessagesRegistryComponent } from './components/admin-panel/registries/m
 import { MediaRegistryComponent } from './components/admin-panel/registries/media-registry/media-registry.component';
 import { RecipientsRegistryComponent } from './components/admin-panel/registries/recipients-registry/recipients-registry.component';
 import { RequestsRegistryComponent } from './components/admin-panel/registries/requests-registry/requests-registry.component';
+import { PushSubscriptionsRegistryComponent } from './components/admin-panel/registries/push-subscriptions-registry/push-subscriptions-registry.component';
+import { SavePushSubscriptionModalComponent } from './components/admin-panel/registries/push-subscriptions-registry/save-push-subscription-modal/save-push-subscription-modal.component';
 import { QueryEditorComponent } from './components/admin-panel/registries/query-editor/query-editor.component';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { SortArrowComponent } from './components/shared/sort-arrow.component';
@@ -89,6 +91,8 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
     MediaRegistryComponent,
     RecipientsRegistryComponent,
     RequestsRegistryComponent,
+    PushSubscriptionsRegistryComponent,
+    SavePushSubscriptionModalComponent,
     QueryEditorComponent,
     SortArrowComponent,
     RemoveItemDialogComponent,

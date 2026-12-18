@@ -200,5 +200,22 @@ namespace ChatApp.Server.Data.Implementations
             return true;
         }
         #endregion
+
+        #region PushSubscriptions
+        public IQueryable<UserPushSubscription> PushSubscriptionsQueryable() =>
+            _context.UserPushSubscriptions.Include(x => x.User).AsQueryable();
+
+        public UserPushSubscription? GetPushSubscriptionById(int id) =>
+            _context.UserPushSubscriptions.Include(x => x.User).FirstOrDefault(x => x.Id == id);
+
+        public bool DeletePushSubscription(int id)
+        {
+            var subscription = _context.UserPushSubscriptions.FirstOrDefault(x => x.Id == id);
+            if (subscription == null) return false;
+            _context.UserPushSubscriptions.Remove(subscription);
+            _context.SaveChanges();
+            return true;
+        }
+        #endregion
     }
 }
