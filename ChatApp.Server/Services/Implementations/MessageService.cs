@@ -143,6 +143,7 @@ namespace ChatApp.Server.Services.Implementations
 
                 var messagePreview = BuildMessagePreview(model);
                 _pushNotificationService.QueueNewMessageNotification(
+                    sender.Id,
                     userRecipient.Id,
                     senderName,
                     messagePreview,
@@ -287,6 +288,12 @@ namespace ChatApp.Server.Services.Implementations
             {
                 message.IsSeen = true;
                 _messageRepository.Update(message);
+
+                if (message.Sender != null && message.Recipient?.RecipientUser?.Id == currentUserId)
+                {
+                    _pushNotificationService.ResetThrottle(currentUserId, message.Sender.Id);
+                }
+
                 return true;
             }
 
@@ -327,6 +334,7 @@ namespace ChatApp.Server.Services.Implementations
             var messages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, recipientUserId);
 
             _messageRepository.UpdateMessagesSeen(messages, currentUserId);
+            _pushNotificationService.ResetThrottle(currentUserId, recipientUserId);
 
             var result = messages
                 .Take(30)

@@ -17,6 +17,7 @@ namespace ChatApp.Server.Data
         public DbSet<Recipient> Recipients { get; set; }
         public DbSet<Request> Requests { get; set; }
         public DbSet<UserPushSubscription> UserPushSubscriptions { get; set; }
+        public DbSet<PushNotificationThrottle> PushNotificationThrottles { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -79,6 +80,23 @@ namespace ChatApp.Server.Data
 
             modelBuilder.Entity<UserPushSubscription>()
                 .HasIndex(ups => ups.SubscriberId)
+                .IsUnique();
+
+            // PushNotificationThrottle relationships
+            modelBuilder.Entity<PushNotificationThrottle>()
+                .HasOne(t => t.RecipientUser)
+                .WithMany()
+                .HasForeignKey(t => t.RecipientUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PushNotificationThrottle>()
+                .HasOne(t => t.SenderUser)
+                .WithMany()
+                .HasForeignKey(t => t.SenderUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PushNotificationThrottle>()
+                .HasIndex(t => new { t.RecipientUserId, t.SenderUserId })
                 .IsUnique();
 
             // Eager loading

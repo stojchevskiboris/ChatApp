@@ -24,6 +24,7 @@ namespace ChatApp.Server.Configs
             services.AddScoped<IRecipientRepository, RecipientRepository>();
             services.AddScoped<IAdminRepository, AdminRepository>();
             services.AddScoped<IUserPushSubscriptionRepository, UserPushSubscriptionRepository>();
+            services.AddScoped<IPushNotificationThrottleRepository, PushNotificationThrottleRepository>();
         }
 
         public static void ConfigureServices(this IServiceCollection services)
