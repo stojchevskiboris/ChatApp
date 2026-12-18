@@ -23,7 +23,8 @@
             <img [src]="profilePicture" alt="Profile Picture" class="rounded-circle mb-3 profile-pic-settings">
             <button mat-raised-button color="primary" (click)="fileInput.click()">Change Picture</button>
             <input type="file" hidden #fileInput accept="image/*" (change)="onFileSelected($event)">
-            <button *ngIf="hasProfilePicture" class="mt-2" mat-raised-button color="warn" (click)="removePicture()">Remove Picture</button>
+            <button *ngIf="hasProfilePicture" class="mt-2" mat-raised-button color="warn"
+                (click)="removePicture()">Remove Picture</button>
         </div>
 
         <!-- User Details Form Column -->
@@ -100,15 +101,145 @@
 
                 <mat-form-field class="w-100 mb-2">
                     <mat-label>Confirm New Password</mat-label>
-                    <input matInput formControlName="confirmPassword" type="password" required (change)="onPwFormChange()">
+                    <input matInput formControlName="confirmPassword" type="password" required
+                        (change)="onPwFormChange()">
                 </mat-form-field>
                 <mat-error *ngIf="passwordForm.hasError('passwordMismatch')">
                     Passwords do not match
                 </mat-error>
-                <button mat-raised-button color="primary" type="submit" [disabled]="!passwordFormNotEmpty || passwordForm.invalid ">
+                <button mat-raised-button color="primary" type="submit"
+                    [disabled]="!passwordFormNotEmpty || passwordForm.invalid ">
                     Change Password
                 </button>
             </form>
+        </div>
+    </div>
+
+    <!-- Notification Settings Section -->
+    <div class="row mt-2">
+        <div class="col-12 mb-5">
+            <mat-card class="notifications-card p-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <mat-icon color="primary">notifications_active</mat-icon>
+                        <h3 class="mb-0">Notifications</h3>
+                    </div>
+                    <button mat-icon-button matTooltip="Refresh notification status"
+                        (click)="loadNotificationSettings()" [disabled]="notificationsLoading">
+                        <mat-icon>refresh</mat-icon>
+                    </button>
+                </div>
+
+                <mat-divider class="mb-3"></mat-divider>
+
+                <!-- Push Notifications Toggle -->
+                <div
+                    class="notification-setting-row d-flex flex-wrap justify-content-between align-items-center gap-3 py-2">
+                    <div>
+                        <div class="fw-medium">Push Notifications</div>
+                        <div class="text-muted small">
+                            Receive push alerts when you get new messages (up to 5 alerts per conversation, then a
+                            summary with a 24h cooldown until read).
+                        </div>
+                    </div>
+                    <mat-slide-toggle color="primary" [checked]="pushNotificationsEnabled"
+                        [disabled]="notificationsLoading || browserPermission === 'unsupported'"
+                        (change)="onTogglePushNotifications($event)">
+                        {{ pushNotificationsEnabled ? 'Enabled' : 'Disabled' }}
+                    </mat-slide-toggle>
+                </div>
+
+                <mat-divider class="my-2"></mat-divider>
+
+                <!-- Browser Permission Row -->
+                <div
+                    class="notification-setting-row d-flex flex-wrap justify-content-between align-items-center gap-3 py-2">
+                    <div>
+                        <div class="fw-medium d-flex align-items-center gap-2">
+                            <span>Browser Notifications Permission</span>
+                            <span class="badge" [ngClass]="{
+                                    'text-bg-success': browserPermission === 'granted',
+                                    'text-bg-warning': browserPermission === 'default',
+                                    'text-bg-danger': browserPermission === 'denied',
+                                    'text-bg-secondary': browserPermission === 'unsupported'
+                                }">
+                                {{ browserPermission === 'granted' ? 'Allowed' : browserPermission === 'default' ? 'Not
+                                Set' : browserPermission === 'denied' ? 'Blocked' : 'Unsupported' }}
+                            </span>
+                        </div>
+                        <div class="text-muted small" *ngIf="browserPermission === 'denied'">
+                            Notifications are blocked by your browser. Allow notifications for this site in your
+                            browser's address bar, then refresh.
+                        </div>
+                        <div class="text-muted small" *ngIf="browserPermission !== 'denied'">
+                            Browser permission is required for push alerts to appear on your device.
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button *ngIf="browserPermission === 'default'" mat-stroked-button color="primary"
+                            (click)="enableBrowserNotifications()" [disabled]="notificationsLoading">
+                            <mat-icon>notifications</mat-icon>
+                            Enable Browser Notifications
+                        </button>
+                        <button *ngIf="browserPermission === 'denied'" mat-stroked-button color="warn"
+                            (click)="resubscribePushAlert()">
+                            <mat-icon>help_outline</mat-icon>
+                            Unblock Instructions
+                        </button>
+                        <button *ngIf="browserPermission === 'granted'" mat-stroked-button color="primary"
+                            (click)="resubscribePushAlert()" [disabled]="notificationsLoading">
+                            <mat-icon>sync</mat-icon>
+                            Re-subscribe Device
+                        </button>
+                    </div>
+                </div>
+
+                <mat-divider class="my-2"></mat-divider>
+
+                <!-- Device Info & Account-wide Disable -->
+                <div
+                    class="notification-setting-row d-flex flex-wrap justify-content-between align-items-center gap-3 py-2">
+                    <div>
+                        <div class="fw-medium">This Device Subscription</div>
+                        <div class="text-muted small text-break">
+                            <span *ngIf="currentSubscriberId">Subscriber ID:
+                                <code>{{ currentSubscriberId }}</code></span>
+                            <span *ngIf="!currentSubscriberId">This browser does not currently have an active PushAlert
+                                subscriber ID.</span>
+                        </div>
+                    </div>
+                    <button *ngIf="pushNotificationsEnabled" mat-stroked-button color="warn"
+                        (click)="disablePushOnAllDevices()" [disabled]="notificationsLoading">
+                        <mat-icon>notifications_off</mat-icon>
+                        Disable on All Devices
+                    </button>
+                </div>
+
+                <mat-divider class="my-2"></mat-divider>
+
+                <!-- Prompt Reminder / 24h Snooze -->
+                <div
+                    class="notification-setting-row d-flex flex-wrap justify-content-between align-items-center gap-3 py-2">
+                    <div>
+                        <div class="fw-medium">Notification Prompt Reminder</div>
+                        <div class="text-muted small" *ngIf="promptSnoozeUntil">
+                            Popup reminder is snoozed until {{ promptSnoozeUntil | date:'short' }}.
+                        </div>
+                        <div class="text-muted small" *ngIf="!promptSnoozeUntil">
+                            When push notifications are not active, the reminder popup can be snoozed for 24 hours.
+                        </div>
+                    </div>
+                    <div>
+                        <button *ngIf="promptSnoozeUntil" mat-stroked-button (click)="resetNotificationPromptSnooze()">
+                            Reset Reminder
+                        </button>
+                        <button *ngIf="!promptSnoozeUntil && !pushNotificationsEnabled" mat-stroked-button
+                            (click)="snoozeNotificationPrompt()">
+                            Snooze for 24h
+                        </button>
+                    </div>
+                </div>
+            </mat-card>
         </div>
     </div>
 </div>

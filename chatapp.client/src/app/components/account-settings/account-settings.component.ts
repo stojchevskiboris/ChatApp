@@ -1,12 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ToastrService } from 'ngx-toastr';
+import { Subscription } from 'rxjs';
 import { UserService } from '../../services/user.service';
 import { UserViewModel } from '../../models/user-view-model';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { RemoveMediaDialogComponent } from '../dialogs/remove-media-dialog/remove-media-dialog.component';
 import { EncryptDecryptService } from '../../services/encrypt-decrypt.service';
+import { BrowserNotificationPermission, PushNotificationService } from '../../services/push-notification.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -15,7 +18,7 @@ import { EncryptDecryptService } from '../../services/encrypt-decrypt.service';
   templateUrl: './account-settings.component.html',
   styleUrl: './account-settings.component.css'
 })
-export class AccountSettingsComponent {
+export class AccountSettingsComponent implements OnDestroy {
 
   dialog = inject(MatDialog);
   loading: boolean = false;
@@ -28,9 +31,18 @@ export class AccountSettingsComponent {
   gender: number;
   passwordFormNotEmpty: boolean = true;
 
+  // Notification settings state
+  notificationsLoading: boolean = false;
+  pushNotificationsEnabled: boolean = false;
+  browserPermission: BrowserNotificationPermission = 'default';
+  currentSubscriberId: string | null = null;
+  promptSnoozeUntil: Date | null = null;
+  private pushStatusSub?: Subscription;
+
   constructor(
     private userService: UserService,
     private encryptDecryptService: EncryptDecryptService,
+    private pushNotificationService: PushNotificationService,
     private fb: FormBuilder,
     private toastr: ToastrService,
     private datePipe: DatePipe
@@ -53,6 +65,107 @@ export class AccountSettingsComponent {
     }, { validators: this.passwordMatchValidator });
 
     this.loadUserData();
+    this.loadNotificationSettings();
+
+    this.pushStatusSub = this.pushNotificationService.statusChanged$.subscribe(() => {
+      this.refreshLocalNotificationState();
+      if (!this.notificationsLoading) {
+        this.loadNotificationSettings();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.pushStatusSub?.unsubscribe();
+  }
+
+  loadNotificationSettings(): void {
+    this.refreshLocalNotificationState();
+    this.notificationsLoading = true;
+    this.pushNotificationService.hasAccountSubscription().subscribe({
+      next: (hasSubscription: boolean) => {
+        this.pushNotificationsEnabled = hasSubscription;
+        this.refreshLocalNotificationState();
+        this.notificationsLoading = false;
+      },
+      error: () => {
+        this.notificationsLoading = false;
+      }
+    });
+  }
+
+  refreshLocalNotificationState(): void {
+    this.browserPermission = this.pushNotificationService.getBrowserPermission();
+    this.currentSubscriberId = this.pushNotificationService.getCurrentSubscriberId();
+    this.promptSnoozeUntil = this.pushNotificationService.getPromptSnoozeUntil();
+  }
+
+  onTogglePushNotifications(event: MatSlideToggleChange): void {
+    if (event.checked) {
+      this.notificationsLoading = true;
+      this.pushNotificationService.enableNotifications().subscribe({
+        next: (enabled: boolean) => {
+          this.pushNotificationsEnabled = enabled;
+          this.refreshLocalNotificationState();
+          this.notificationsLoading = false;
+        },
+        error: () => {
+          this.pushNotificationsEnabled = false;
+          this.notificationsLoading = false;
+        }
+      });
+    } else {
+      this.notificationsLoading = true;
+      this.pushNotificationService.disableCurrentDevice().subscribe({
+        next: () => {
+          this.pushNotificationsEnabled = false;
+          this.refreshLocalNotificationState();
+          this.notificationsLoading = false;
+        },
+        error: () => {
+          this.notificationsLoading = false;
+          this.loadNotificationSettings();
+        }
+      });
+    }
+  }
+
+  async enableBrowserNotifications(): Promise<void> {
+    this.notificationsLoading = true;
+    await this.pushNotificationService.requestBrowserPermission();
+    this.loadNotificationSettings();
+  }
+
+  resubscribePushAlert(): void {
+    this.pushNotificationService.clearPromptSnooze();
+    this.pushNotificationService.triggerPushAlertPrompt();
+    this.refreshLocalNotificationState();
+  }
+
+  disablePushOnAllDevices(): void {
+    this.notificationsLoading = true;
+    this.pushNotificationService.disableAllDevices().subscribe({
+      next: () => {
+        this.pushNotificationsEnabled = false;
+        this.refreshLocalNotificationState();
+        this.notificationsLoading = false;
+      },
+      error: () => {
+        this.notificationsLoading = false;
+      }
+    });
+  }
+
+  snoozeNotificationPrompt(): void {
+    this.pushNotificationService.snoozePromptFor24Hours();
+    this.refreshLocalNotificationState();
+    this.toastr.info('Notification reminder snoozed for 24 hours');
+  }
+
+  resetNotificationPromptSnooze(): void {
+    this.pushNotificationService.clearPromptSnooze();
+    this.refreshLocalNotificationState();
+    this.toastr.info('Notification reminder reset');
   }
 
   loadUserData(): void {

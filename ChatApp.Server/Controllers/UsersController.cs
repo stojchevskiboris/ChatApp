@@ -214,6 +214,14 @@ namespace ChatApp.Server.Controllers
             return Ok(true);
         }
 
+        [HttpPost("RemoveAllPushSubscriptions")]
+        [Authorize]
+        public IActionResult RemoveAllPushSubscriptions()
+        {
+            _pushNotificationService.RemoveAllSubscriptions();
+            return Ok(true);
+        }
+
         #region Authorization
         [HttpPost("ChangePassword")]
         [Authorize]

@@ -79,6 +79,17 @@ namespace ChatApp.Server.Services.Implementations
             _pushSubscriptionRepository.RemoveSubscription(currentUserId, subscriberId);
         }
 
+        public void RemoveAllSubscriptions()
+        {
+            var currentUserId = Context.GetCurrentUserId();
+            if (currentUserId <= 0)
+            {
+                return;
+            }
+
+            _pushSubscriptionRepository.RemoveAllByUserId(currentUserId);
+        }
+
         public void ResetThrottle(int recipientUserId, int senderUserId)
         {
             if (recipientUserId <= 0 || senderUserId <= 0)

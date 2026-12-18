@@ -7,7 +7,7 @@
 <ng-scrollbar #scrollbarRef="ngScrollbar">
   <main>
     <!-- Profile Section -->
-   
+
     <div class="text-center">
       <img matListAvatar class="w-100px h-100px user-profile-picture mb-2 mt-3" [src]="recipientProfilePicture" />
       <h2>{{ recipient?.firstName }} {{ recipient?.lastName }}</h2>
@@ -44,9 +44,9 @@
         <button class="btn btn-primary" (click)="searchMessages()">Search</button>
       </div>
       <div class="scrollable-container" *ngIf="loadingSearchResults || searchResults.length > 0">
-        <div class="loading-overlay"  *ngIf="loadingSearchResults">
+        <div class="loading-overlay" *ngIf="loadingSearchResults">
           <div class="spinner"></div>
-        </div>  
+        </div>
         <ng-scrollbar class="scrollable">
           <div *ngFor="let message of searchResults" class="search-result-item"
             (click)="onSelectSearchResult(message.id)">

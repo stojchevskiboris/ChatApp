@@ -1,3 +1,11 @@
 .container-fluid {
     padding: 1rem;
 }
+
+.notifications-card {
+    border-radius: 12px;
+}
+
+.notification-setting-row {
+    min-height: 48px;
+}

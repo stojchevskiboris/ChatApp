@@ -60,5 +60,18 @@ namespace ChatApp.Server.Data.Implementations
                 _context.SaveChanges();
             }
         }
+
+        public void RemoveAllByUserId(int userId)
+        {
+            var existing = _context.UserPushSubscriptions
+                .Where(x => x.UserId == userId)
+                .ToList();
+
+            if (existing.Count > 0)
+            {
+                _context.UserPushSubscriptions.RemoveRange(existing);
+                _context.SaveChanges();
+            }
+        }
     }
 }

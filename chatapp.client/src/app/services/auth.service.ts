@@ -105,7 +105,22 @@ export class AuthService {
     const pushNotificationService = this.injector.get(PushNotificationService);
     pushNotificationService.unregisterCurrentDevice(token);
 
+    const preservedSnoozes: Array<[string, string]> = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PushNotificationService.DISMISS_STORAGE_PREFIX)) {
+        const value = localStorage.getItem(key);
+        if (value) {
+          preservedSnoozes.push([key, value]);
+        }
+      }
+    }
+
     localStorage.clear();
+    for (const [key, value] of preservedSnoozes) {
+      localStorage.setItem(key, value);
+    }
+
     this.currentUser = '';
     this.token = '';
 

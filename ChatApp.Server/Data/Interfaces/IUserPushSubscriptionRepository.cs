@@ -8,5 +8,6 @@ namespace ChatApp.Server.Data.Interfaces
         List<string> GetSubscriberIdsByUserId(int userId);
         void UpsertSubscription(int userId, string subscriberId);
         void RemoveSubscription(int userId, string subscriberId);
+        void RemoveAllByUserId(int userId);
     }
 }
