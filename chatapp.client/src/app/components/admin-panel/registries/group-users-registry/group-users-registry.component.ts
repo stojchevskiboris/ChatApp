@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { GroupUserSearchModel } from '../../../../models/group-user-search-model';
 import { GroupUserViewModel } from '../../../../models/group-user-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -10,6 +10,8 @@ import { ToastrService } from 'ngx-toastr';
 import { SaveGroupUserModalComponent } from './save-group-user-modal/save-group-user-modal.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-group-users-registry',
   templateUrl: './group-users-registry.component.html',
   styleUrl: './group-users-registry.component.css'

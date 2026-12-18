@@ -2,6 +2,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 import { format } from 'date-fns';
 
 @Pipe({
+  standalone: false,
   name: 'messageDate'
 })
 export class MessageDatePipe implements PipeTransform {

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { RecipientSearchModel } from '../../../../models/recipient-search-model';
 import { RecipientViewModel } from '../../../../models/recipient-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -9,6 +9,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-recipients-registry',
   templateUrl: './recipients-registry.component.html',
   styleUrl: './recipients-registry.component.css'

@@ -1,4 +1,4 @@
-import { Component, inject, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, ViewChild } from '@angular/core';
 import { UserSearchModel } from '../../../../models/user-search-model';
 import { AdminService } from '../../../../services/admin.service';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -10,6 +10,8 @@ import { ToastrService } from 'ngx-toastr';
 import { SaveUserModalComponent } from './save-user-modal/save-user-modal.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-users-registry',
   templateUrl: './users-registry.component.html',
   styleUrl: './users-registry.component.css'

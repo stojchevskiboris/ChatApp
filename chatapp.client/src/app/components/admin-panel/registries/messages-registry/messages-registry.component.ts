@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { AdminMessageSearchModel } from '../../../../models/admin-message-search-model';
 import { AdminMessageViewModel } from '../../../../models/admin-message-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -9,6 +9,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-messages-registry',
   templateUrl: './messages-registry.component.html',
   styleUrl: './messages-registry.component.css'

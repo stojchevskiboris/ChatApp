@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, Inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 import { AdminService } from '../../../../../services/admin.service';
@@ -6,6 +6,8 @@ import { UserViewModel } from '../../../../../models/user-view-model';
 import { ChangePasswordAdminModel } from '../../../../../models/change-password-admin-model';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-save-user-modal',
   templateUrl: './save-user-modal.component.html',
   styleUrls: ['./save-user-modal.component.css']

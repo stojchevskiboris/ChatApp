@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, Input, OnDestroy, OnInit, Output, SimpleChange, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, Input, OnDestroy, OnInit, Output, SimpleChange, ViewChild } from '@angular/core';
 import { AddContactDialogComponent } from '../dialogs/add-contact-dialog/add-contact-dialog.component';
 import { MatDialog } from '@angular/material/dialog';
 import { UserViewModel } from '../../models/user-view-model';
@@ -10,6 +10,8 @@ import { RecentChatViewModel } from '../../models/recent-chat-view-model';
 import { MessageService } from '../../services/message.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-left-pane',
   templateUrl: './left-pane.component.html',
   styleUrl: './left-pane.component.css'

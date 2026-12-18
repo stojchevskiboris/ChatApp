@@ -1,9 +1,11 @@
-import { Component, Inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 import { AdminService } from '../../../../../services/admin.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-save-group-user-modal',
   templateUrl: './save-group-user-modal.component.html',
   styleUrls: ['./save-group-user-modal.component.css']

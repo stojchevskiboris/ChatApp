@@ -1,8 +1,10 @@
-import { Component, EventEmitter, Output, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Output, ViewChild } from '@angular/core';
 import { GiphyService } from '../../services/giphy.service';
 import { GifViewModel } from '../../models/gif-view-model';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-gif-search',
   templateUrl: './gif-search.component.html',
   styleUrls: ['./gif-search.component.css']

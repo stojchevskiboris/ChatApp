@@ -1,4 +1,4 @@
-import { Component, EventEmitter, inject, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { UserViewModel } from '../../models/user-view-model';
@@ -14,6 +14,8 @@ import { UserRoleViewModel } from '../../models/user-role-view-model';
 import { AdminService } from '../../services/admin.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-account-overview',
   templateUrl: './account-overview.component.html',
   styleUrl: './account-overview.component.css'

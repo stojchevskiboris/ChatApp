@@ -85,6 +85,9 @@ export class AuthService {
   }
 
   setDetailedUser(){
+    if (!this.getToken()) {
+      return of(null);
+    }
     return this.dataService
       .get<any>(this.getCurrentUserDetailsEndpoint)
       .pipe(
@@ -98,12 +101,15 @@ export class AuthService {
   }
 
   logout(showInfo: boolean = true) {
+    const token = this.getToken();
     const pushNotificationService = this.injector.get(PushNotificationService);
-    pushNotificationService.unregisterCurrentDevice(this.getToken());
-
-    this.disconnectSignalR();
+    pushNotificationService.unregisterCurrentDevice(token);
 
     localStorage.clear();
+    this.currentUser = '';
+    this.token = '';
+
+    this.disconnectSignalR();
 
     if (showInfo){
       this.toastr.info('Succesfully signed out');
@@ -115,12 +121,11 @@ export class AuthService {
   }
 
   getUserId(): string {
-    this.setDetailedUser().subscribe();
     return localStorage.getItem('userId');
   }
 
   private disconnectSignalR() {
     const signalrService = this.injector.get(SignalRService);
-    signalrService.disconnect();
+    signalrService.disconnect(false);
   }
 }

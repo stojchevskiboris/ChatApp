@@ -1,4 +1,4 @@
-import { HTTP_INTERCEPTORS, HttpClientModule } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 import { NgModule } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { BrowserModule } from '@angular/platform-browser';
@@ -50,7 +50,6 @@ import { RequestsRegistryComponent } from './components/admin-panel/registries/r
 import { PushSubscriptionsRegistryComponent } from './components/admin-panel/registries/push-subscriptions-registry/push-subscriptions-registry.component';
 import { SavePushSubscriptionModalComponent } from './components/admin-panel/registries/push-subscriptions-registry/save-push-subscription-modal/save-push-subscription-modal.component';
 import { QueryEditorComponent } from './components/admin-panel/registries/query-editor/query-editor.component';
-import { NgxPaginationModule } from 'ngx-pagination';
 import { SortArrowComponent } from './components/shared/sort-arrow.component';
 import { RemoveItemDialogComponent } from './components/shared/remove-item-dialog';
 import { SaveUserModalComponent } from './components/admin-panel/registries/users-registry/save-user-modal/save-user-modal.component';
@@ -78,7 +77,6 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
     EnableNotificationsDialogComponent,
     ContactsComponent,
     RemoveContactDialogComponent,
-    RemoveMediaDialogComponent,
     RemoveMediaDialogComponent,
     MediaPreviewDialogComponent,
     TimeStampLocalePipe,
@@ -108,16 +106,15 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
     BrowserModule,
     FormsModule,
     ReactiveFormsModule,
-    HttpClientModule,
     AppRoutingModule,
     MaterialModule,
     BrowserAnimationsModule,
     MatIconModule,
     NgScrollbarModule,
-    NgxPaginationModule,
     ToastrModule.forRoot(),
   ],
   providers: [
+    provideHttpClient(withInterceptorsFromDi(), withXhr()),
     DatePipe,
     DataService,
     AuthService,
@@ -134,7 +131,7 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
       visibility: 'visible',
       // visibility: 'hover',
       appearance: 'native',
-      buttons: false,
+      withButtons: false,
       trackClass: 'scrollbar-track',
       thumbClass: 'scrollbar-thumb',
     }),

@@ -1,6 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
 @Pipe({
+  standalone: false,
   name: 'timeStampLocale'
 })
 export class TimeStampLocalePipe implements PipeTransform {

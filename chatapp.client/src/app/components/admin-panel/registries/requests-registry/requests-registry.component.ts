@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { RequestSearchModel } from '../../../../models/request-search-model';
 import { RequestViewModel } from '../../../../models/request-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -10,6 +10,8 @@ import { ToastrService } from 'ngx-toastr';
 import { UpdateRequestModalComponent } from './update-request-modal/update-request-modal.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-requests-registry',
   templateUrl: './requests-registry.component.html',
   styleUrl: './requests-registry.component.css'

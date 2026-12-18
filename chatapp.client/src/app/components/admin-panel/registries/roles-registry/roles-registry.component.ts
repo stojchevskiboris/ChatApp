@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { RoleSearchModel } from '../../../../models/role-search-model';
 import { UserAdminViewModel } from '../../../../models/user-admin-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -9,6 +9,8 @@ import { ToastrService } from 'ngx-toastr';
 import { UpdateRoleModalComponent } from './update-role-modal/update-role-modal.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-roles-registry',
   templateUrl: './roles-registry.component.html',
   styleUrl: './roles-registry.component.css'

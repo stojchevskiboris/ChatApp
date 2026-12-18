@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatDialog } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
@@ -10,6 +10,8 @@ import { RemoveItemDialogComponent } from '../../../shared/remove-item-dialog';
 import { SavePushSubscriptionModalComponent } from './save-push-subscription-modal/save-push-subscription-modal.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-push-subscriptions-registry',
   templateUrl: './push-subscriptions-registry.component.html',
   styleUrl: './push-subscriptions-registry.component.css'

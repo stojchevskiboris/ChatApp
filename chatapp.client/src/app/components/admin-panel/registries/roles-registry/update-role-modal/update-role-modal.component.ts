@@ -1,10 +1,12 @@
-import { Component, Inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 import { AdminService } from '../../../../../services/admin.service';
 import { UserAdminViewModel } from '../../../../../models/user-admin-view-model';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-update-role-modal',
   templateUrl: './update-role-modal.component.html',
   styleUrls: ['./update-role-modal.component.css']

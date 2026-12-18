@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { UserViewModel } from '../../models/user-view-model';
 import { ToastrService } from 'ngx-toastr';
 import { AdminService } from '../../services/admin.service';
@@ -8,6 +8,8 @@ import { Router } from '@angular/router';
 import { SectionEnum } from '../../models/enums/section-enum';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-admin-panel',
   templateUrl: './admin-panel.component.html',
   styleUrl: './admin-panel.component.css'

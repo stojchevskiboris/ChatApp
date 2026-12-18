@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { AddContactModel } from '../../../models/add-contact-model';
 import { AuthService } from '../../../services/auth.service';
 import { RequestService } from '../../../services/request.service';
@@ -6,6 +6,8 @@ import { ToastrService } from 'ngx-toastr';
 import { SignalRService } from '../../../services/signalr.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-add-contact-dialog',
   templateUrl: './add-contact-dialog.component.html',
   styleUrls: ['./add-contact-dialog.component.css'],

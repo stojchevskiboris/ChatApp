@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { MediaSearchModel } from '../../../../models/media-search-model';
 import { AdminMediaViewModel } from '../../../../models/admin-media-view-model';
 import { PagedResultModel } from '../../../../models/paged-result-model';
@@ -9,6 +9,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-media-registry',
   templateUrl: './media-registry.component.html',
   styleUrl: './media-registry.component.css'
