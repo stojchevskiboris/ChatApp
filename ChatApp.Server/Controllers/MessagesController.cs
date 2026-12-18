@@ -43,7 +43,7 @@ namespace ChatApp.Server.Controllers
 
         [HttpPost("UploadMedia")]
         [Authorize]
-        public async Task<IActionResult> UploadMedia([FromForm] IFormFile file)
+        public async Task<IActionResult> UploadMedia(IFormFile file)
         {
             try
             {

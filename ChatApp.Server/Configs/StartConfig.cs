@@ -6,7 +6,7 @@ using ChatApp.Server.Services.Validators;
 using FluentValidation;
 using Google.Cloud.Firestore;
 using Google.Cloud.Storage.V1;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 namespace ChatApp.Server.Configs
 {
@@ -87,7 +87,7 @@ namespace ChatApp.Server.Configs
                 {
                     Version = "v1",
                     Title = "JWT Token Authentication API",
-                    Description = ".NET 8 Web API"
+                    Description = ".NET 10 Web API"
                 });
                 // To Enable authorization using Swagger (JWT)
                 swagger.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme()
@@ -101,19 +101,9 @@ namespace ChatApp.Server.Configs
                     "\r\n\r\n Enter 'Bearer' [space] and then your token in the text input below." +
                     "\r\n\r\nExample: \"Bearer 12345abcdef\"",
                 });
-                swagger.AddSecurityRequirement(new OpenApiSecurityRequirement
+                swagger.AddSecurityRequirement(document => new OpenApiSecurityRequirement
                 {
-                    {
-                        new OpenApiSecurityScheme
-                        {
-                            Reference = new OpenApiReference
-                            {
-                                Type = ReferenceType.SecurityScheme,
-                                Id = "Bearer"
-                            }
-                        },
-                        new string[] {}
-                    }
+                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
                 });
             });
         }
