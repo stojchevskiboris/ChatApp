@@ -30,6 +30,17 @@ namespace ChatApp.Server.Services.Implementations
             _logger = logger;
         }
 
+        public bool HasSubscription()
+        {
+            var currentUserId = Context.GetCurrentUserId();
+            if (currentUserId <= 0)
+            {
+                return false;
+            }
+
+            return _pushSubscriptionRepository.GetSubscriberIdsByUserId(currentUserId).Any();
+        }
+
         public void RegisterSubscription(string subscriberId)
         {
             if (string.IsNullOrWhiteSpace(subscriberId))

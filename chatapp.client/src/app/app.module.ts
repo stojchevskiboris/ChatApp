@@ -26,6 +26,7 @@ import { NgScrollbarModule, provideScrollbarOptions } from 'ngx-scrollbar';
 import { GifSearchComponent } from './components/gif-search/gif-search.component';
 import { AddContactDialogComponent } from './components/dialogs/add-contact-dialog/add-contact-dialog.component';
 import { SignOutDialogComponent } from './components/dialogs/sign-out-dialog/sign-out-dialog.component';
+import { EnableNotificationsDialogComponent } from './components/dialogs/enable-notifications-dialog/enable-notifications-dialog.component';
 import { ContactsComponent } from './components/contacts/contacts.component';
 import { provideToastr, ToastrModule } from 'ngx-toastr';
 import { RemoveContactDialogComponent } from './components/dialogs/remove-contact-dialog/remove-contact-dialog.component';
@@ -74,6 +75,7 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
     GifSearchComponent,
     AddContactDialogComponent,
     SignOutDialogComponent,
+    EnableNotificationsDialogComponent,
     ContactsComponent,
     RemoveContactDialogComponent,
     RemoveMediaDialogComponent,

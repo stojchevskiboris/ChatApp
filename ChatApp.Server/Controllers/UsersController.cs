@@ -180,6 +180,14 @@ namespace ChatApp.Server.Controllers
             return result;
         }
 
+        [HttpGet("HasPushSubscription")]
+        [Authorize]
+        public IActionResult HasPushSubscription()
+        {
+            var hasSubscription = _pushNotificationService.HasSubscription();
+            return Ok(hasSubscription);
+        }
+
         [HttpPost("RegisterPushSubscription")]
         [Authorize]
         public IActionResult RegisterPushSubscription(PushSubscriptionModel model)
