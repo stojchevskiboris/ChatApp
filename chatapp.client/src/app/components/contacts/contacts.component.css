@@ -34,8 +34,36 @@
     gap: 0.5rem;
 }
 
-.flex-column-sm{
+.flex-column-sm {
     flex-direction: row !important;
+}
+
+.group-avatar-fallback-sm {
+    border-radius: 50%;
+    background-color: #e3f2fd;
+    color: #1565c0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.role-badge-sm {
+    font-size: 10px;
+    font-weight: 600 !important;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background-color: #e9ecef;
+    color: #495057;
+}
+
+.role-badge-sm.admin {
+    background-color: #d1ecf1;
+    color: #0c5460;
+}
+
+.role-badge-sm.owner {
+    background-color: #fff3cd;
+    color: #856404;
 }
 
 @media only screen and (max-width: 991px) {

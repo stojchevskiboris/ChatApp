@@ -121,3 +121,73 @@
 .z-30{
   z-index: 30;
 }
+
+.group-avatar-lg {
+  border-radius: 50%;
+  background-color: #e3f2fd;
+  color: #1565c0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.group-avatar-lg mat-icon {
+  font-size: 48px;
+  width: 48px;
+  height: 48px;
+}
+
+.w-35px {
+  width: 35px;
+}
+
+.h-35px {
+  height: 35px;
+}
+
+.member-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.member-item:last-child {
+  border-bottom: none;
+}
+
+.role-badge-xs {
+  display: inline-block;
+  width: fit-content;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0px 6px;
+  border-radius: 10px;
+}
+
+.role-owner {
+  background-color: #fff3cd;
+  color: #856404;
+}
+
+.role-admin {
+  background-color: #d1ecf1;
+  color: #0c5460;
+}
+
+.role-member {
+  background-color: #e9ecef;
+  color: #495057;
+}
+
+.online-dot-sm {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: limegreen;
+  border: 2px solid #fff;
+}

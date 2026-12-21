@@ -11,7 +11,7 @@ import { AdminService } from '../../../../../services/admin.service';
   styleUrls: ['./save-group-user-modal.component.css']
 })
 export class SaveGroupUserModalComponent implements OnInit {
-  model: any = { groupId: null, userId: null };
+  model: any = { groupId: null, userId: null, role: 0 };
   loading = false;
 
   constructor(

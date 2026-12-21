@@ -25,6 +25,8 @@ import { LastActivePipe } from './shared/pipes/last-active.pipe';
 import { NgScrollbarModule, provideScrollbarOptions } from 'ngx-scrollbar';
 import { GifSearchComponent } from './components/gif-search/gif-search.component';
 import { AddContactDialogComponent } from './components/dialogs/add-contact-dialog/add-contact-dialog.component';
+import { CreateGroupDialogComponent } from './components/dialogs/create-group-dialog/create-group-dialog.component';
+import { EditGroupDialogComponent } from './components/dialogs/edit-group-dialog/edit-group-dialog.component';
 import { SignOutDialogComponent } from './components/dialogs/sign-out-dialog/sign-out-dialog.component';
 import { EnableNotificationsDialogComponent } from './components/dialogs/enable-notifications-dialog/enable-notifications-dialog.component';
 import { ContactsComponent } from './components/contacts/contacts.component';
@@ -73,6 +75,8 @@ import { UpdateRoleModalComponent } from './components/admin-panel/registries/ro
     MessageDatePipe,
     GifSearchComponent,
     AddContactDialogComponent,
+    CreateGroupDialogComponent,
+    EditGroupDialogComponent,
     SignOutDialogComponent,
     EnableNotificationsDialogComponent,
     ContactsComponent,

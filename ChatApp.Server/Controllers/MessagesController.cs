@@ -135,7 +135,7 @@ namespace ChatApp.Server.Controllers
             {
                 return new MessagesChatModel();
             }
-            return _messageService.GetRecentMessages(model.Id);
+            return _messageService.GetRecentMessages(model.Id, model.IsGroup);
         }
 
         [HttpPost("FetchOlderMessages")]
@@ -168,7 +168,7 @@ namespace ChatApp.Server.Controllers
             {
                 return new List<SharedMediaViewModel>();
             }
-            return _messageService.GetSharedMedia(model.Id);
+            return _messageService.GetSharedMedia(model.Id, model.IsGroup);
         }
     }
 }

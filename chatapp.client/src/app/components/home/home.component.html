@@ -7,11 +7,13 @@
         'br-r': !mobileQuery.matches,
         'fadeInAnimation': mobileQuery.matches
       }" class="col-lg-4">
-      <app-left-pane 
-        [startChat]="startChatEvent" 
+      <app-left-pane
+        [startChat]="startChatEvent"
         [updateActiveContact]="activeUserId"
-        [newChatMessage]="recievedChatMessage" 
-        [closedChatWindow]="selectedChatRecipientId" 
+        [newChatMessage]="recievedChatMessage"
+        [groupRefreshEvent]="groupRefreshEvent"
+        [closedChatWindow]="selectedChatRecipientId"
+        [selectedChatIsGroup]="selectedChatIsGroup"
         (selectedChat)="handleSelectedChat($event)">
       </app-left-pane>
     </div>
@@ -25,15 +27,18 @@
             'd-block': showChat,
             'd-none': !showChat,
             'br-r': !mobileQuery.matches
-          }" class="chat fadeInAnimation " *ngIf="isChatSelected && selectedChatRecipientId">
-          <app-chat 
-            [recipientId]="selectedChatRecipientId" 
+          }" class="chat fadeInAnimation" *ngIf="isChatSelected && selectedChatRecipientId">
+          <app-chat
+            [recipientId]="selectedChatRecipientId"
+            [isGroup]="selectedChatIsGroup"
             [searchedMessageId]="searchedMessageIdFromSettings"
-            (toggleChatSettings)="toggleSettings()" 
+            [groupRefreshEvent]="groupRefreshEvent"
+            (toggleChatSettings)="toggleSettings()"
             (newSharedMedia)="updateChatSettings($event)"
             (newSentChatMessage)="updateLeftPaneChats($event)"
+            (groupChanged)="handleGroupChanged()"
             (closeChatBtnEmitter)="closeChatWindow()"
-            (closeChatBtnDesktopEmitter)="handleSelectedChat(-1)">
+            (closeChatBtnDesktopEmitter)="handleSelectedChat({ id: -1, isGroup: false })">
           </app-chat>
         </div>
 
@@ -42,19 +47,29 @@
             'd-none': !showChatSettings,
           }" class="col-lg-4 chat fadeInAnimation"
           *ngIf="isChatSelected && selectedChatRecipientId && isChatSettingsEnabled">
-          <app-chat-settings 
-            [recipientId]="selectedChatRecipientId" 
+          <app-chat-settings
+            [recipientId]="selectedChatRecipientId"
+            [isGroup]="selectedChatIsGroup"
+            [groupRefreshEvent]="groupRefreshEvent"
             [newMediaMessage]="recievedMediaMessage"
             (searchMessageId)="handleSearchedMessageId($event)"
+            (groupChanged)="handleGroupChanged()"
+            (groupLeftOrDeleted)="handleSelectedChat({ id: -1, isGroup: false })"
             (closeChatSettingsBtnEmitter)="closeChatSettings()">
           </app-chat-settings>
         </div>
 
         <div class="col-sm-12 start-chat fadeInAnimation" *ngIf="!isChatSelected && !mobileQuery.matches">
-          <div>
+          <div class="text-center">
             <p>Your messages</p>
-            <p>Send a message to start a chat.</p>
-            <button mat-flat-button color="primary" (click)="startChat()">Start a chat</button>
+            <p>Send a message to start a chat or create a group.</p>
+            <div class="d-flex justify-content-center gap-2">
+              <button mat-flat-button color="primary" (click)="startChat()">Start a chat</button>
+              <button mat-stroked-button color="primary" (click)="openCreateGroupDialog()">
+                <mat-icon>group_add</mat-icon>
+                New Group
+              </button>
+            </div>
           </div>
         </div>
 

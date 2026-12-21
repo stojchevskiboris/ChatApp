@@ -8,7 +8,19 @@ namespace ChatApp.Server.Services.ViewModels.Messages
 
         public int SenderId { get; set; }
 
+        public string? SenderFirstName { get; set; }
+
+        public string? SenderLastName { get; set; }
+
+        public string? SenderUsername { get; set; }
+
+        public string? SenderProfilePicture { get; set; }
+
         public int RecipientId { get; set; }
+
+        public bool IsGroupMessage { get; set; }
+
+        public int? GroupId { get; set; }
 
         public string Content { get; set; } = "";
 

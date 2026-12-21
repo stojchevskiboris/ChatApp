@@ -1,0 +1,204 @@
+<div *ngIf="loading" class="loading-container flex-content-center">
+  <mat-progress-spinner color="primary" mode="indeterminate"></mat-progress-spinner>
+</div>
+
+<h4 mat-dialog-title class="fs-20 d-flex align-items-center gap-2">
+  <mat-icon>groups</mat-icon>
+  {{ group?.name || 'Group Details' }}
+</h4>
+
+<div mat-dialog-content class="edit-group-wrapper" *ngIf="group">
+  <mat-tab-group [(selectedIndex)]="selectedTabIndex">
+    <!-- Details Tab -->
+    <mat-tab label="Details">
+      <div class="pt-3">
+        <!-- Avatar Section -->
+        <div class="d-flex flex-column align-items-center mb-3">
+          <div class="position-relative avatar-picker" [class.clickable]="isAdminOrOwner"
+               (click)="isAdminOrOwner && avatarInput.click()">
+            <img *ngIf="group.profilePicture" [src]="group.profilePicture" class="group-avatar-preview" alt="Group avatar" />
+            <div *ngIf="!group.profilePicture" class="group-avatar-placeholder">
+              <mat-icon>groups</mat-icon>
+            </div>
+            <div class="avatar-overlay" *ngIf="isAdminOrOwner">
+              <mat-icon>photo_camera</mat-icon>
+            </div>
+          </div>
+          <input type="file" accept="image/*" hidden #avatarInput (change)="onAvatarSelected($event)" />
+          <div class="d-flex gap-2 mt-2" *ngIf="isAdminOrOwner">
+            <button mat-stroked-button type="button" (click)="avatarInput.click()">
+              {{ group.profilePicture ? 'Change Photo' : 'Upload Photo' }}
+            </button>
+            <button mat-button color="warn" type="button" *ngIf="group.profilePicture" (click)="removeGroupPicture()">
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <!-- Name & Description -->
+        <mat-form-field appearance="outline" class="w-100 mb-2">
+          <mat-label>Group Name</mat-label>
+          <input matInput [(ngModel)]="name" maxlength="255" [readonly]="!isAdminOrOwner" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="w-100 mb-2">
+          <mat-label>Description</mat-label>
+          <textarea matInput [(ngModel)]="description" maxlength="1000" rows="3"
+                    [readonly]="!isAdminOrOwner"
+                    placeholder="No description"></textarea>
+        </mat-form-field>
+
+        <div class="d-flex justify-content-between align-items-center text-secondary fs-12 mb-2">
+          <span>Created by {{ group.createdByUser?.firstName }} {{ group.createdByUser?.lastName }}</span>
+          <span>{{ group.memberCount }} member{{ group.memberCount === 1 ? '' : 's' }}</span>
+        </div>
+
+        <div class="d-flex justify-content-end" *ngIf="isAdminOrOwner">
+          <button mat-flat-button color="primary" type="button"
+                  [disabled]="savingDetails || !name.trim()"
+                  (click)="saveDetails()">
+            {{ savingDetails ? 'Saving...' : 'Save Changes' }}
+          </button>
+        </div>
+      </div>
+    </mat-tab>
+
+    <!-- Members Tab -->
+    <mat-tab label="Members ({{ group.memberCount }})">
+      <div class="pt-3">
+        <!-- Add Members Button (Admin/Owner) -->
+        <div class="d-flex justify-content-between align-items-center mb-2" *ngIf="isAdminOrOwner">
+          <span class="fs-14 fw-medium">Group Members</span>
+          <button mat-stroked-button color="primary" type="button" (click)="toggleAddMembersPanel()">
+            <mat-icon>{{ showAddMembers ? 'close' : 'person_add' }}</mat-icon>
+            {{ showAddMembers ? 'Cancel' : 'Add Members' }}
+          </button>
+        </div>
+
+        <!-- Inline Add Members Picker -->
+        <div class="add-members-panel mb-3" *ngIf="showAddMembers && isAdminOrOwner">
+          <mat-form-field appearance="outline" class="w-100 mb-2">
+            <mat-label>Search Contacts</mat-label>
+            <input matInput [(ngModel)]="memberSearchQuery" placeholder="Search contacts to add..." />
+            <mat-icon matSuffix>search</mat-icon>
+          </mat-form-field>
+
+          <div class="contacts-picker-list mb-2">
+            <div *ngIf="availableContactsToAdd.length === 0" class="text-center text-secondary py-2 fs-12">
+              No additional contacts available to add
+            </div>
+            <div *ngFor="let contact of availableContactsToAdd"
+                 class="member-row clickable"
+                 (click)="toggleContactToAdd(contact.id)">
+              <div class="d-flex align-items-center gap-2">
+                <img class="w-40px h-40px user-profile-picture"
+                     [src]="contact.profilePicture || defaultAvatar"
+                     alt="{{ contact.username }}" />
+                <div class="d-flex flex-column">
+                  <span class="fw-medium">{{ contact.firstName }} {{ contact.lastName }}</span>
+                  <span class="fs-12 text-secondary">{{ contact.username }}</span>
+                </div>
+              </div>
+              <mat-checkbox [checked]="selectedToAdd.has(contact.id)"
+                            (click)="$event.stopPropagation()"
+                            (change)="toggleContactToAdd(contact.id)">
+              </mat-checkbox>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end">
+            <button mat-flat-button color="primary" type="button"
+                    [disabled]="selectedToAdd.size === 0"
+                    (click)="addSelectedMembers()">
+              Add Selected ({{ selectedToAdd.size }})
+            </button>
+          </div>
+        </div>
+
+        <!-- Members List -->
+        <div class="members-list">
+          <div *ngFor="let member of group.members" class="member-row">
+            <div class="d-flex align-items-center gap-2">
+              <div class="position-relative">
+                <img class="w-40px h-40px user-profile-picture"
+                     [src]="member.profilePicture || defaultAvatar"
+                     alt="{{ member.username }}" />
+                <span class="online-dot" *ngIf="isMemberActive(member.lastActive)"></span>
+              </div>
+              <div class="d-flex flex-column">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="fw-medium">
+                    {{ member.firstName }} {{ member.lastName }}
+                    <span class="text-secondary fw-normal" *ngIf="member.userId === currentUserId">(You)</span>
+                  </span>
+                  <span class="role-badge" [ngClass]="getRoleBadgeClass(member.role)">
+                    {{ getRoleLabel(member.role) }}
+                  </span>
+                </div>
+                <span class="fs-12 text-secondary">{{ member.username }}</span>
+              </div>
+            </div>
+
+            <div *ngIf="canManageMember(member) || canChangeRole(member)">
+              <button mat-icon-button [matMenuTriggerFor]="memberMenu">
+                <mat-icon>more_vert</mat-icon>
+              </button>
+              <mat-menu #memberMenu="matMenu">
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role === groupRoleEnum.Member"
+                        (click)="updateRole(member, groupRoleEnum.Admin)">
+                  <mat-icon>admin_panel_settings</mat-icon>
+                  <span>Make Admin</span>
+                </button>
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role === groupRoleEnum.Admin"
+                        (click)="updateRole(member, groupRoleEnum.Member)">
+                  <mat-icon>person</mat-icon>
+                  <span>Remove Admin</span>
+                </button>
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role !== groupRoleEnum.Owner"
+                        (click)="updateRole(member, groupRoleEnum.Owner)">
+                  <mat-icon>swap_horiz</mat-icon>
+                  <span>Transfer Ownership</span>
+                </button>
+                <button mat-menu-item *ngIf="canManageMember(member)"
+                        (click)="removeMember(member)">
+                  <mat-icon color="warn">person_remove</mat-icon>
+                  <span class="text-danger">Remove from Group</span>
+                </button>
+              </mat-menu>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+
+  <!-- Inline Confirmation Banner -->
+  <div *ngIf="confirmAction" class="confirm-banner mt-3 p-2 rounded d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span class="fs-14">
+      {{ confirmAction === 'delete'
+          ? 'Delete this group and all its messages permanently?'
+          : 'Are you sure you want to leave this group?' }}
+    </span>
+    <div class="d-flex gap-2">
+      <button mat-button type="button" (click)="cancelConfirm()">Cancel</button>
+      <button mat-flat-button color="warn" type="button"
+              (click)="confirmAction === 'delete' ? confirmDeleteGroup() : confirmLeaveGroup()">
+        {{ confirmAction === 'delete' ? 'Delete Group' : 'Leave Group' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<mat-dialog-actions class="d-flex justify-content-between w-100">
+  <div class="d-flex gap-1">
+    <button mat-button color="warn" type="button" *ngIf="!confirmAction && group" (click)="requestLeave()">
+      <mat-icon>logout</mat-icon>
+      Leave
+    </button>
+    <button mat-button color="warn" type="button" *ngIf="!confirmAction && isOwner" (click)="requestDelete()">
+      <mat-icon>delete</mat-icon>
+      Delete
+    </button>
+  </div>
+  <button mat-button type="button" (click)="close()">Close</button>
+</mat-dialog-actions>

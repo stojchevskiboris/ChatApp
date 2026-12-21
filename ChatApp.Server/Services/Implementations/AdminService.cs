@@ -197,6 +197,7 @@ namespace ChatApp.Server.Services.Implementations
                 var existing = _adminRepository.GetGroupById(model.Id.Value);
                 if (existing == null) throw new CustomException("Group not found");
                 existing.Name = model.Name;
+                existing.Description = model.Description;
                 existing.ModifiedAt = DateTime.UtcNow;
                 _groupRepository.Update(existing);
                 return existing.MapToViewModel();
@@ -204,15 +205,25 @@ namespace ChatApp.Server.Services.Implementations
             else
             {
                 var currentUserId = Context.GetCurrentUserId();
+                var now = DateTime.UtcNow;
                 var group = new Group
                 {
                     Name = model.Name,
+                    Description = model.Description,
                     CreatedByUserId = currentUserId,
-                    CreatedAt = DateTime.UtcNow,
-                    ModifiedAt = DateTime.UtcNow
+                    CreatedAt = now,
+                    ModifiedAt = now
                 };
                 _groupRepository.Create(group);
-                return group.MapToViewModel();
+                _groupUserRepository.Create(new GroupUser
+                {
+                    GroupId = group.Id,
+                    UserId = currentUserId,
+                    Role = (int)GroupRoleEnum.Owner,
+                    CreatedAt = now,
+                    ModifiedAt = now
+                });
+                return _adminRepository.GetGroupById(group.Id).MapToViewModel();
             }
         }
 
@@ -257,6 +268,7 @@ namespace ChatApp.Server.Services.Implementations
             {
                 GroupId = model.GroupId,
                 UserId = model.UserId,
+                Role = model.Role,
                 CreatedAt = DateTime.UtcNow,
                 ModifiedAt = DateTime.UtcNow
             };

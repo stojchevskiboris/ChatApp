@@ -44,10 +44,10 @@ namespace ChatApp.Server.Services.Mappers
                 SentFromLastName = message?.Sender?.LastName ?? string.Empty,
                 SentFromUsername = message?.Sender?.Username ?? string.Empty,
                 SentFromId = message?.Sender?.Id ?? 0,
-                SentToFirstName = message?.Recipient?.RecipientUser?.FirstName ?? string.Empty,
-                SentToLastName = message?.Recipient?.RecipientUser?.LastName ?? string.Empty,
-                SentToUsername = message?.Recipient?.RecipientUser?.Username ?? string.Empty,
-                SentToId = message?.Recipient?.RecipientUser?.Id ?? 0,
+                SentToFirstName = message?.Recipient?.RecipientGroup?.Name ?? message?.Recipient?.RecipientUser?.FirstName ?? string.Empty,
+                SentToLastName = message?.Recipient?.RecipientGroup != null ? string.Empty : (message?.Recipient?.RecipientUser?.LastName ?? string.Empty),
+                SentToUsername = message?.Recipient?.RecipientGroup != null ? string.Empty : (message?.Recipient?.RecipientUser?.Username ?? string.Empty),
+                SentToId = message?.Recipient?.RecipientGroup?.Id ?? message?.Recipient?.RecipientUser?.Id ?? 0,
                 CreatedAt = message.CreatedAt,
                 ModifiedAt = message.ModifiedAt
             };

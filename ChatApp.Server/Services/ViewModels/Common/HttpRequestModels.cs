@@ -3,6 +3,7 @@
     public class HttpRequestIdModel
     {
         public int Id { get; set; }
+        public bool IsGroup { get; set; }
     }
 
     public class HttpRequestQueryModel

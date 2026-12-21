@@ -60,6 +60,22 @@ namespace ChatApp.Server.Services.Implementations
 
         }
 
+        public async Task<string> UploadGroupAvatarFileAsync(IFormFile file, int groupId)
+        {
+            var fileName = $"group-avatars/{groupId}/{Guid.NewGuid()}_{file.FileName}";
+
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+
+            await _storageClient.UploadObjectAsync(
+                BucketName,
+                fileName,
+                file.ContentType,
+                stream);
+
+            return $"https://firebasestorage.googleapis.com/v0/b/{BucketName}/o/{Uri.EscapeDataString(fileName)}?alt=media";
+        }
+
         public async Task<string> UploadMediaFileAsync(IFormFile file)
         {
             var userId = Context.GetCurrentUserId();

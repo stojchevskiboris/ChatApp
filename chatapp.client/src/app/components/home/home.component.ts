@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
 import { UserService } from '../../services/user.service';
 import { UserViewModel } from '../../models/user-view-model';
 import { AuthService } from '../../services/auth.service';
@@ -12,6 +13,9 @@ import { MessageViewModel } from '../../models/message-view-model';
 import { RecentChatViewModel } from '../../models/recent-chat-view-model';
 import { MediaViewModel } from '../../models/media-view-model';
 import { MediaMatcher } from '@angular/cdk/layout';
+import { SelectedChatModel } from '../../models/selected-chat-model';
+import { GroupViewModel } from '../../models/group-view-model';
+import { CreateGroupDialogComponent } from '../dialogs/create-group-dialog/create-group-dialog.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -22,8 +26,10 @@ import { MediaMatcher } from '@angular/cdk/layout';
 })
 export class HomeComponent implements OnInit, OnDestroy {
 
+  dialog = inject(MatDialog);
   isChatSelected: boolean = false;
   selectedChatRecipientId: number = 0;
+  selectedChatIsGroup: boolean = false;
   searchedMessageIdFromSettings: number = 0;
   userId: string = '';
   currentUser: UserViewModel = new UserViewModel();
@@ -32,6 +38,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   activeUserId: number = 0;
   recievedChatMessage: RecentChatViewModel = null;
   recievedMediaMessage: MediaViewModel = null;
+  groupRefreshEvent: number = 0;
   contactIds: number[] = [];
 
   lastActiveSubscription: Subscription;
@@ -76,14 +83,14 @@ export class HomeComponent implements OnInit, OnDestroy {
 
     router.events.subscribe((event: NavigationStart) => {
       if (event.navigationTrigger === 'popstate' && this.mobileQuery.matches) {
-        router.navigate(['/home'])
+        router.navigate(['/home']);
         if (this.showChatSettings) {
           this.closeChatSettings();
         } else if (this.showChat) {
           this.closeChatWindow();
         }
       }
-    })
+    });
   }
 
   ngOnInit(): void {
@@ -96,25 +103,24 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.connectSignalR();
 
     this.updateLastActive();
-    this.lastActiveSubscription = interval(60000).subscribe(x => {
+    this.lastActiveSubscription = interval(60000).subscribe(() => {
       this.updateLastActive();
     });
 
-    this.signalRHealthCheckSub = interval(5000).subscribe(x => {
-      this.checkAndReconnectHub()
+    this.signalRHealthCheckSub = interval(5000).subscribe(() => {
+      this.checkAndReconnectHub();
     });
   }
 
   getContactIds() {
-    this.userService.getContactIds().subscribe(
-        (response: any) => {
-          if (response) {
-            this.contactIds = response;
-          }
-        },
-        () => { },
-        () => { }
-      );
+    this.userService.getContactIds().subscribe({
+      next: (response: any) => {
+        if (response) {
+          this.contactIds = response;
+        }
+      },
+      error: () => { }
+    });
   }
 
   closeChatWindow() {
@@ -126,6 +132,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.showChat = false;
     this.isChatSelected = false;
     this.selectedChatRecipientId = 0;
+    this.selectedChatIsGroup = false;
   }
 
   closeChatSettings(resetMessage: boolean = true) {
@@ -152,9 +159,9 @@ export class HomeComponent implements OnInit, OnDestroy {
     if (this.lastActiveSubscription) {
       this.lastActiveSubscription.unsubscribe();
     }
-    
-    if (this.signalRHealthCheckSub) { 
-      this.signalRHealthCheckSub.unsubscribe(); 
+
+    if (this.signalRHealthCheckSub) {
+      this.signalRHealthCheckSub.unsubscribe();
     }
 
     if (this.mobileQuery) {
@@ -164,7 +171,7 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   connectSignalR() {
     this.signalrService.connect().then(() => {
-      var connection = this.signalrService.getHubConnection();
+      const connection = this.signalrService.getHubConnection();
       connection.on('Join', (userId: string, user: UserViewModel) => {
         if (user! && user.id != this.activeUserId) {
           if (this.contactIds.includes(user.id)) {
@@ -176,14 +183,16 @@ export class HomeComponent implements OnInit, OnDestroy {
             });
             this.activeUserId = user.id;
           }
-         }
-      })
+        }
+      });
 
       connection.on('ReceiveMessage', (userFromId: number, message: MessageViewModel) => {
         if (message != null) {
           const newRecentChat: RecentChatViewModel = {
             id: message.id,
             recipientId: userFromId,
+            isGroup: false,
+            groupId: null,
             recipientUsername: '',
             recipientFirstName: '',
             recipientLastName: '',
@@ -201,18 +210,79 @@ export class HomeComponent implements OnInit, OnDestroy {
         }
       });
 
+      connection.on('ReceiveGroupMessage', (groupId: number, message: MessageViewModel) => {
+        if (message != null && groupId > 0) {
+          const newRecentChat: RecentChatViewModel = {
+            id: message.id,
+            recipientId: groupId,
+            isGroup: true,
+            groupId: groupId,
+            senderId: message.senderId,
+            senderFirstName: message.senderFirstName || '',
+            senderLastName: message.senderLastName || '',
+            recipientUsername: '',
+            recipientFirstName: '',
+            recipientLastName: '',
+            recipientProfilePicture: '',
+            content: message.content,
+            hasMedia: message.hasMedia,
+            mediaType: message.media?.fileType || '',
+            isSeen: this.selectedChatIsGroup && this.selectedChatRecipientId === groupId,
+            isSentMessage: message.senderId === +this.userId,
+            parentMessageId: message.parentMessageId,
+            createdAt: message.createdAt ? new Date(message.createdAt) : null,
+            modifiedAt: message.modifiedAt ? new Date(message.modifiedAt) : null
+          };
+          this.recievedChatMessage = newRecentChat;
+          this.cdr.detectChanges();
+        }
+      });
+
       connection.on('DeletedMessage', (userFromId: number, messageId: number) => {
-        if (messageId != null && messageId != 0) {
-          if (this.recievedChatMessage.id == messageId){
-            var deletedMessage = {...this.recievedChatMessage}
-            deletedMessage.content = '*Deleted*'
+        if (messageId != null && messageId != 0 && this.recievedChatMessage) {
+          if (!this.recievedChatMessage.isGroup && this.recievedChatMessage.id == messageId) {
+            const deletedMessage = { ...this.recievedChatMessage };
+            deletedMessage.content = '*Deleted*';
             deletedMessage.hasMedia = false;
             this.recievedChatMessage = deletedMessage;
           }
         }
       });
 
-    })
+      connection.on('DeletedGroupMessage', (groupId: number, messageId: number) => {
+        if (messageId != null && messageId != 0 && this.recievedChatMessage) {
+          if (this.recievedChatMessage.isGroup && this.recievedChatMessage.groupId === groupId && this.recievedChatMessage.id === messageId) {
+            const deletedMessage = { ...this.recievedChatMessage };
+            deletedMessage.content = '*Deleted*';
+            deletedMessage.hasMedia = false;
+            this.recievedChatMessage = deletedMessage;
+          }
+        }
+      });
+
+      connection.on('GroupUpdated', (groupId: number) => {
+        this.groupRefreshEvent++;
+        this.cdr.detectChanges();
+      });
+
+      connection.on('RemovedFromGroup', (groupId: number) => {
+        this.groupRefreshEvent++;
+        if (this.selectedChatIsGroup && this.selectedChatRecipientId === groupId) {
+          this.toastr.info('You are no longer a member of this group');
+          this.handleSelectedChat({ id: -1, isGroup: false });
+        }
+        this.cdr.detectChanges();
+      });
+
+      connection.on('GroupDeleted', (groupId: number) => {
+        this.groupRefreshEvent++;
+        if (this.selectedChatIsGroup && this.selectedChatRecipientId === groupId) {
+          this.toastr.info('This group has been deleted');
+          this.handleSelectedChat({ id: -1, isGroup: false });
+        }
+        this.cdr.detectChanges();
+      });
+    });
   }
 
   disconnectSignalR() {
@@ -222,25 +292,44 @@ export class HomeComponent implements OnInit, OnDestroy {
   getUserDetails() {
     this.userService.getUserDetails(+this.userId).subscribe({
       next: (model: UserViewModel) => {
-        this.currentUser = model
+        this.currentUser = model;
       },
-      error: (err: HttpErrorResponse) => {
-        // console.log(err);
-      }
-    })
+      error: (err: HttpErrorResponse) => { }
+    });
   }
 
   startChat() {
     this.startChatEvent = !this.startChatEvent;
   }
 
-  handleSelectedChat(recipientId: number) {
-    this.selectedChatRecipientId = recipientId;
-    if (recipientId === -1 || recipientId == null) {
+  openCreateGroupDialog() {
+    const dialogRef = this.dialog.open(CreateGroupDialogComponent, {
+      width: '500px',
+      maxWidth: '95vw',
+    });
+
+    dialogRef.afterClosed().subscribe((createdGroup: GroupViewModel) => {
+      if (createdGroup) {
+        this.groupRefreshEvent++;
+        this.handleSelectedChat({ id: createdGroup.id, isGroup: true });
+      }
+    });
+  }
+
+  handleSelectedChat(chat: SelectedChatModel) {
+    if (!chat || chat.id === -1 || chat.id == null) {
       this.isChatSelected = false;
       this.selectedChatRecipientId = 0;
+      this.selectedChatIsGroup = false;
       this.searchedMessageIdFromSettings = 0;
+      if (this.mobileQuery.matches) {
+        this.showLeftPane = true;
+        this.showChat = false;
+        this.showChatSettings = false;
+      }
     } else {
+      this.selectedChatRecipientId = chat.id;
+      this.selectedChatIsGroup = !!chat.isGroup;
       this.isChatSelected = true;
       if (this.mobileQuery.matches) {
         this.showLeftPane = false;
@@ -267,6 +356,11 @@ export class HomeComponent implements OnInit, OnDestroy {
     }
   }
 
+  handleGroupChanged(): void {
+    this.groupRefreshEvent++;
+    this.cdr.detectChanges();
+  }
+
   updateLeftPaneChats(sentMessageToUpdate: RecentChatViewModel): void {
     this.recievedChatMessage = sentMessageToUpdate;
   }
@@ -276,11 +370,10 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
   updateLastActive() {
-    this.userService.updateLastActive()
-      .subscribe({
-        next: () => { },
-        error: (err: HttpErrorResponse) => { }
-      });
+    this.userService.updateLastActive().subscribe({
+      next: () => { },
+      error: (err: HttpErrorResponse) => { }
+    });
   }
 
   logout() {

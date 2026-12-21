@@ -205,3 +205,45 @@ button.close:hover {
   width: 20px;
   padding: 0px;
 }
+
+.group-avatar-header {
+  border-radius: 50%;
+  background-color: #e3f2fd;
+  color: #1565c0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.group-sender-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.group-sender-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1565c0;
+  margin-bottom: 2px;
+}
+
+.typing-avatars {
+  display: flex;
+  align-items: center;
+}
+
+.typing-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  margin-left: -10px;
+}
+
+.typing-avatar:first-child {
+  margin-left: 0;
+}

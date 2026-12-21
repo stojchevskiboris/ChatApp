@@ -12,8 +12,11 @@
         <div class="col d-flex justify-content-center align-items-center text-center">
             <h2 class="mb-0">Manage Contacts</h2>
         </div>
-        <div class="col-2 d-flex justify-content-end align-items-center">
-            <button mat-mini-fab color="secondary" (click)="addContacts()">
+        <div class="col-2 d-flex justify-content-end align-items-center gap-2">
+            <button mat-mini-fab color="secondary" matTooltip="New Group" (click)="createGroup()">
+                <mat-icon>group_add</mat-icon>
+            </button>
+            <button mat-mini-fab color="secondary" matTooltip="Add Contact" (click)="addContacts()">
                 <mat-icon>person_add</mat-icon>
             </button>
         </div>
@@ -110,7 +113,6 @@
                                     {{ archivedRequest.userTo.firstName }} {{ archivedRequest.userTo.lastName }}
                                     <span class="text-secondary">({{ archivedRequest.userTo.username }})</span>
                                 </div>
-
                             </div>
                         </div>
                         <div class="actions">
@@ -128,7 +130,6 @@
                                 {{ archivedRequest.modifiedAt | dateTimeLocale }}
                             </span>
                         </div>
-
                     </div>
                 </div>
 
@@ -155,7 +156,60 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </mat-tab>
 
+        <!-- Groups Tab -->
+        <mat-tab label="Groups ({{ groups.length }})">
+            <div class="contacts-list mt-2">
+                <button mat-stroked-button color="primary" (click)="createGroup()">
+                    <mat-icon>group_add</mat-icon> Create New Group
+                </button>
+
+                <div class="flex-content-center mt-1 h-50px" *ngIf="!hasGroupsLoaded">
+                    <div class="load-wrapp">
+                        <div class="load-3">
+                            <div class="line"></div>
+                            <div class="line"></div>
+                            <div class="line"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div *ngFor="let group of groups" class="contact-item">
+                    <div class="d-flex align-items-center">
+                        <img *ngIf="group.profilePicture" class="w-40px h-40px user-profile-picture"
+                            [src]="group.profilePicture" />
+                        <div *ngIf="!group.profilePicture" class="w-40px h-40px group-avatar-fallback-sm">
+                            <mat-icon>groups</mat-icon>
+                        </div>
+                        <div class="ms-2 d-flex flex-column">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-medium">{{ group.name }}</span>
+                                <span class="role-badge-sm"
+                                    [class.owner]="group.currentUserRole === groupRoleEnum.Owner"
+                                    [class.admin]="group.currentUserRole === groupRoleEnum.Admin">
+                                    {{ getRoleLabel(group.currentUserRole) }}
+                                </span>
+                            </div>
+                            <span class="fs-12 text-secondary fw-normal">
+                                {{ group.memberCount }} member{{ group.memberCount === 1 ? '' : 's' }}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button mat-stroked-button (click)="manageGroup(group, 0)">
+                            <mat-icon>settings</mat-icon> Manage
+                        </button>
+                        <button mat-stroked-button (click)="manageGroup(group, 1)">
+                            <mat-icon>people</mat-icon> Members
+                        </button>
+                    </div>
+                </div>
+
+                <div *ngIf="groups.length === 0 && hasGroupsLoaded" class="text-center mt-3">
+                    No groups yet
+                </div>
             </div>
         </mat-tab>
     </mat-tab-group>

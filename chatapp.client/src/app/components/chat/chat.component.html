@@ -5,8 +5,8 @@
 <div class="chat-window">
   <!-- Chat Header -->
   <div class="card py-2 px-3 mb-1 minH-70px">
-    <div class="d-flex justify-content-between">
-      <div class="d-flex">
+    <div class="d-flex justify-content-between align-items-center">
+      <div class="d-flex align-items-center">
         <ng-container *ngIf="mobileQuery.matches; else desktop">
           <div class="me-2">
             <button mat-mini-fab color="secondary" (click)="closeChatWindow()">
@@ -21,7 +21,9 @@
             </button>
           </div>
         </ng-template>
-        <div>
+
+        <!-- Direct Chat Header -->
+        <div *ngIf="!isGroup" class="d-flex align-items-center">
           <img matListAvatar class="w-40px h-40px user-profile-picture me-2" [src]="recipientProfilePicture" />
           <div class="d-inline-block">
             <div class="d-flex flex-column">
@@ -38,8 +40,28 @@
             </div>
           </div>
         </div>
+
+        <!-- Group Chat Header -->
+        <div *ngIf="isGroup" class="d-flex align-items-center cursor-pointer" (click)="toggleSettings()">
+          <img *ngIf="group?.profilePicture" class="w-40px h-40px user-profile-picture me-2" [src]="group.profilePicture" />
+          <div *ngIf="!group?.profilePicture" class="w-40px h-40px group-avatar-header me-2">
+            <mat-icon>groups</mat-icon>
+          </div>
+          <div class="d-inline-block">
+            <div class="d-flex flex-column">
+              <h4 class="m-0 lh-1 chat-recipient-name">{{ group?.name }}</h4>
+              <div class="d-flex align-items-center last-active text-secondary" *ngIf="group">
+                {{ group.memberCount }} member{{ group.memberCount === 1 ? '' : 's' }}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div>
+
+      <div class="d-flex align-items-center">
+        <button mat-icon-button *ngIf="isGroup && group" matTooltip="Manage group" (click)="openEditGroupDialog()">
+          <mat-icon>settings</mat-icon>
+        </button>
         <button mat-icon-button (click)="toggleSettings()">
           <mat-icon>view_week</mat-icon>
         </button>
@@ -75,7 +97,19 @@
       <!-- Message Block -->
       <div class="message" [class.highlight]="searchedMessageId == message.id"
         [ngClass]="message.senderId == currentUserId ? 'sent' : 'received'">
+
+        <!-- Sender Avatar in Group Chat for received messages -->
+        <img *ngIf="isGroup && message.senderId != currentUserId"
+          class="group-sender-avatar me-2 align-self-end"
+          [src]="getSenderAvatar(message)"
+          [matTooltip]="getSenderDisplayName(message)"
+          alt="Sender" />
+
         <div class="message-content">
+          <!-- Sender Name in Group Chat for received messages -->
+          <div *ngIf="isGroup && message.senderId != currentUserId" class="group-sender-name">
+            {{ getSenderDisplayName(message) }}
+          </div>
 
           <!-- Text message -->
           <span *ngIf="!message.hasMedia; else mediaTemplate" class="wrap-anywhere"
@@ -86,19 +120,14 @@
           <!-- Media message -->
           <ng-template #mediaTemplate>
             <div (click)="openMediaPreview(message)" class="cursor-pointer">
-              <!-- Image -->
               <img *ngIf="isImage(message.media?.fileType)" [src]="message.content" alt="Image Preview"
                 class="media-chat" (load)="scrollToBottom()">
-              <!-- GIF -->
               <img *ngIf="isGif(message.media?.fileType)" [src]="message.content" alt="GIF" class="media-chat"
                 (load)="scrollToBottom()">
-              <!-- Video -->
               <video *ngIf="isVideo(message.media?.fileType)" [src]="message.content" class="media-chat" controls muted
                 (load)="scrollToBottom()"></video>
-              <!-- Audio -->
               <audio *ngIf="isAudio(message.media?.fileType)" [src]="message.content" controls
                 (load)="scrollToBottom()"></audio>
-              <!-- File -->
               <div *ngIf="isFile(message.media?.fileType)" class="file-message">
                 <a [href]="message.content" target="_blank" class="file-link">{{ getFileName(message.content) }}</a>
               </div>
@@ -106,7 +135,7 @@
           </ng-template>
 
           <div [ngClass]="{'float-right': message.senderId == currentUserId}">
-            <span *ngIf="message.senderId == currentUserId">
+            <span *ngIf="!isGroup && message.senderId == currentUserId">
               <span *ngIf="message.isSeen; else emptyIcon" matTooltip="Seen" matTooltipPosition="below">
                 <svg xmlns="http://www.w3.org/2000/svg" width="15px" height="15px" viewBox="0 0 16 16" fill="#777777">
                   <path fill-rule="evenodd" clip-rule="evenodd" d="M15.62 3.596L7.815 12.81l-.728-.033L4 8.382l.754-.53 2.744 3.907L14.917 3l.703.596z" />
@@ -120,7 +149,7 @@
             <span class="timestamp">
               {{ message.createdAt | timeStampLocale }}
             </span>
-            <button [matMenuTriggerFor]="contactMenu" *ngIf="message.senderId == currentUserId"
+            <button [matMenuTriggerFor]="contactMenu" *ngIf="canDeleteMessage(message)"
               class="message-settings-btn">
               <svg xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" viewBox="0 0 24 24" fill="none">
                 <path d="M12 12.5C12.2761 12.5 12.5 12.2761 12.5 12C12.5 11.7239 12.2761 11.5 12 11.5C11.7239 11.5 11.5 11.7239 11.5 12C11.5 12.2761 11.7239 12.5 12 12.5Z" fill="#000000" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -141,9 +170,28 @@
       </div>
 
     </ng-container>
-    <div class="message received typing-indicator" *ngIf="recipientIsTyping">
+
+    <!-- Direct Chat Typing Indicator -->
+    <div class="message received typing-indicator" *ngIf="!isGroup && recipientIsTyping">
       <img class="w-40px h-40px user-profile-picture me-2" [src]="recipientProfilePicture" alt="Recipient Picture" />
       <div class="message-content">
+        <span class="typing-dots">
+          <span></span><span></span><span></span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Group Multi-User Typing Indicator -->
+    <div class="message received typing-indicator" *ngIf="isGroup && typingUsersList.length > 0">
+      <div class="typing-avatars me-2">
+        <img *ngFor="let typer of typingUsersList | slice:0:3"
+          class="typing-avatar"
+          [src]="typer.profilePicture || defaultAvatar"
+          [matTooltip]="typer.name"
+          alt="{{ typer.name }}" />
+      </div>
+      <div class="message-content d-flex align-items-center gap-2">
+        <span class="fs-12 text-secondary">{{ groupTypingText }}</span>
         <span class="typing-dots">
           <span></span><span></span><span></span>
         </span>
@@ -170,7 +218,6 @@
 
       <div id="selectedMediaInput" class="w-100" *ngIf="isMediaSelected">
         <div *ngFor="let media of selectedMedia; let i = index" class="media-preview">
-          <!-- Display image or video thumbnail -->
           <ng-container *ngIf="media.type.startsWith('image'); else videoPreview">
             <img [src]="media.preview" alt="Preview" class="media-thumbnail">
           </ng-container>
@@ -178,7 +225,6 @@
             <video [src]="media.preview" class="media-thumbnail" controls muted></video>
           </ng-template>
 
-          <!-- Remove button -->
           <button mat-icon-button color="warn" class="close" (click)="removeMedia(i)">
             <mat-icon>close</mat-icon>
           </button>

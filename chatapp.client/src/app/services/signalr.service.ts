@@ -124,4 +124,31 @@ export class SignalRService {
     } catch (err) {
     }
   }
+
+  async sendGroupMessage(groupId: number, message: MessageViewModel): Promise<void> {
+    try {
+      const connection = this.ensureHubConnection();
+      if (connection) {
+        await connection.invoke('SendGroupMessage', groupId, message);
+      }
+    } catch (err) { }
+  }
+
+  async deleteGroupMessage(groupId: number, messageId: number): Promise<void> {
+    try {
+      const connection = this.ensureHubConnection();
+      if (connection) {
+        await connection.invoke('DeleteGroupMessage', groupId, messageId);
+      }
+    } catch (err) { }
+  }
+
+  async onGroupTypingEvent(groupId: number): Promise<void> {
+    try {
+      const connection = this.ensureHubConnection();
+      if (connection) {
+        await connection.invoke('GroupTyping', groupId, +this.currentUserId);
+      }
+    } catch (err) { }
+  }
 }

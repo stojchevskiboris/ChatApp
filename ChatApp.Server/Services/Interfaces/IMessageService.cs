@@ -10,9 +10,9 @@ namespace ChatApp.Server.Services.Interfaces
         List<RecentChatViewModel> GetRecentChats(string searchQuery);
         bool SetMessageSeen(int messageId);
         bool DeleteMessage(int messageId);
-        MessagesChatModel GetRecentMessages(int recipientId);
+        MessagesChatModel GetRecentMessages(int recipientId, bool isGroup = false);
         MessagesChatModel FetchOlderMessages(MessagesHttpRequest model);
         MessagesChatModel FetchMessagesNewerThanMessageId(MessagesHttpRequest model);
-        List<SharedMediaViewModel> GetSharedMedia(int recipientId);
+        List<SharedMediaViewModel> GetSharedMedia(int recipientId, bool isGroup = false);
     }
 }

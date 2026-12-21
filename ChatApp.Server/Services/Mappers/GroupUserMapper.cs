@@ -1,4 +1,6 @@
-﻿using ChatApp.Server.Domain.Models;
+﻿using ChatApp.Server.Common.Helpers;
+using ChatApp.Server.Domain.Enums;
+using ChatApp.Server.Domain.Models;
 using ChatApp.Server.Services.ViewModels.Groups;
 
 namespace ChatApp.Server.Services.Mappers
@@ -10,11 +12,22 @@ namespace ChatApp.Server.Services.Mappers
             if (groupUser == null)
                 return null;
 
+            var roleEnum = Enum.IsDefined(typeof(GroupRoleEnum), groupUser.Role)
+                ? (GroupRoleEnum)groupUser.Role
+                : GroupRoleEnum.Member;
+
             return new GroupUserViewModel
             {
                 Id = groupUser.Id,
-                UserId = groupUser.User.Id,
-                GroupId = groupUser.Group.Id,
+                UserId = groupUser.User?.Id ?? groupUser.UserId,
+                GroupId = groupUser.Group?.Id ?? groupUser.GroupId,
+                Role = groupUser.Role,
+                RoleName = EnumHelper.GetEnumDescription(roleEnum),
+                Username = groupUser.User?.Username ?? string.Empty,
+                FirstName = groupUser.User?.FirstName ?? string.Empty,
+                LastName = groupUser.User?.LastName ?? string.Empty,
+                ProfilePicture = groupUser.User?.ProfilePicture?.Url,
+                LastActive = groupUser.User?.LastActive ?? DateTime.MinValue,
                 CreatedAt = groupUser.CreatedAt,
                 ModifiedAt = groupUser.ModifiedAt
             };

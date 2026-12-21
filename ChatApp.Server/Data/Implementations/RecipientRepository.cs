@@ -20,5 +20,13 @@ namespace ChatApp.Server.Data.Implementations
                 .Where(x => x.RecipientUser != null &&
                 x.RecipientUser.Id == recipientUserId).FirstOrDefault();
         }
+
+        public Recipient? GetByGroupId(int recipientGroupId)
+        {
+            return _context.Recipients
+                .Where(x => x.RecipientGroup != null &&
+                x.RecipientTypeId == (int)RecipientTypeEnum.Group &&
+                x.RecipientGroup.Id == recipientGroupId).FirstOrDefault();
+        }
     }
 }

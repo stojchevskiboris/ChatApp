@@ -1,0 +1,99 @@
+<div *ngIf="loading" class="loading-container flex-content-center">
+  <mat-progress-spinner color="primary" mode="indeterminate"></mat-progress-spinner>
+</div>
+
+<h4 mat-dialog-title class="fs-20 d-flex align-items-center gap-2">
+  <mat-icon>group_add</mat-icon>
+  Create New Group
+</h4>
+
+<div mat-dialog-content class="pt-2 create-group-wrapper">
+  <!-- Group Avatar Picker -->
+  <div class="d-flex align-items-center gap-3 mb-3">
+    <div class="position-relative avatar-picker" (click)="avatarInput.click()">
+      <img *ngIf="avatarPreview" [src]="avatarPreview" class="group-avatar-preview" alt="Group picture" />
+      <div *ngIf="!avatarPreview" class="group-avatar-placeholder">
+        <mat-icon>groups</mat-icon>
+      </div>
+      <div class="avatar-overlay">
+        <mat-icon>photo_camera</mat-icon>
+      </div>
+    </div>
+    <input type="file" accept="image/*" hidden #avatarInput (change)="onAvatarSelected($event)" />
+    <div class="d-flex flex-column">
+      <button mat-stroked-button type="button" (click)="avatarInput.click()">
+        {{ avatarPreview ? 'Change Photo' : 'Add Photo (Optional)' }}
+      </button>
+      <button mat-button color="warn" type="button" *ngIf="avatarPreview" (click)="removeAvatar()" class="mt-1">
+        Remove Photo
+      </button>
+    </div>
+  </div>
+
+  <!-- Group Name -->
+  <mat-form-field appearance="outline" class="w-100 mb-2">
+    <mat-label>Group Name</mat-label>
+    <input matInput [(ngModel)]="name" maxlength="255" placeholder="Enter group name..." required />
+  </mat-form-field>
+
+  <!-- Group Description -->
+  <mat-form-field appearance="outline" class="w-100 mb-3">
+    <mat-label>Description (Optional)</mat-label>
+    <textarea matInput [(ngModel)]="description" maxlength="1000" rows="2" placeholder="What is this group about?"></textarea>
+  </mat-form-field>
+
+  <!-- Selected Members Chips -->
+  <div *ngIf="selectedContacts.length > 0" class="mb-2">
+    <div class="fs-12 text-secondary mb-1">Selected members ({{ selectedContacts.length }})</div>
+    <div class="d-flex flex-wrap gap-1">
+      <span *ngFor="let member of selectedContacts" class="member-chip">
+        {{ member.firstName }} {{ member.lastName }}
+        <mat-icon class="chip-remove" (click)="toggleContact(member.id)">close</mat-icon>
+      </span>
+    </div>
+  </div>
+
+  <!-- Contact Search -->
+  <mat-form-field appearance="outline" class="w-100 mb-2">
+    <mat-label>Add Members from Contacts</mat-label>
+    <input matInput [(ngModel)]="searchQuery" placeholder="Search contacts..." />
+    <mat-icon matSuffix>search</mat-icon>
+  </mat-form-field>
+
+  <!-- Contacts List -->
+  <div class="contacts-picker-list">
+    <div *ngIf="loadingContacts" class="text-center py-3">
+      <mat-progress-spinner diameter="28" mode="indeterminate" class="mx-auto"></mat-progress-spinner>
+    </div>
+
+    <div *ngIf="!loadingContacts && filteredContacts.length === 0" class="text-center text-secondary py-3">
+      No contacts found
+    </div>
+
+    <div *ngFor="let contact of filteredContacts"
+         class="contact-picker-item"
+         [class.selected-item]="isSelected(contact.id)"
+         (click)="toggleContact(contact.id)">
+      <div class="d-flex align-items-center gap-2">
+        <img class="w-40px h-40px user-profile-picture"
+             [src]="contact.profilePicture || defaultAvatar"
+             alt="{{ contact.username }}" />
+        <div class="d-flex flex-column">
+          <span class="fw-medium">{{ contact.firstName }} {{ contact.lastName }}</span>
+          <span class="fs-12 text-secondary">{{ contact.username }}</span>
+        </div>
+      </div>
+      <mat-checkbox [checked]="isSelected(contact.id)"
+                    (click)="$event.stopPropagation()"
+                    (change)="toggleContact(contact.id)">
+      </mat-checkbox>
+    </div>
+  </div>
+</div>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="close()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!name.trim() || loading" (click)="createGroup()">
+    Create Group
+  </button>
+</mat-dialog-actions>

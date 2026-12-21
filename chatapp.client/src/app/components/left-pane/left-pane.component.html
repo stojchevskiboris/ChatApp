@@ -1,7 +1,10 @@
 <div class="left-pane d-flex flex-column h-100">
     <div class="acc-overview mb-2">
-        <app-account-overview (resetChat)="handleSelectedChat($event)"
-            (contactsEmitter)="getContacts()"></app-account-overview>
+        <app-account-overview
+            (resetChat)="handleSelectedChat($event)"
+            (contactsEmitter)="getContacts()"
+            (groupCreatedEmitter)="handleGroupCreated($event)">
+        </app-account-overview>
     </div>
 
     <div class="search-bar mb-2">
@@ -15,23 +18,37 @@
     </div>
     <div class="tab-group-container flex-grow-1 overflow-hidden">
         <mat-tab-group class="mat-tabs-messages-contacts" [(selectedIndex)]="selectedTabIndex">
+            <!-- Messages Tab -->
             <mat-tab label="Messages">
                 <ng-scrollbar *ngIf="chatList.length > 0; else noMessagesPage" (scroll)="onScrollMessages($event)">
                     <mat-selection-list>
                         <mat-list-item *ngFor="let chatMessage of chatList; index as i" class="message-list"
-                            [ngClass]="{'selected': chatMessage.recipientId==selectedChatId}"
+                            [ngClass]="{'selected': chatMessage.recipientId == selectedChatId && !!chatMessage.isGroup === selectedChatIsGroup}"
                             (click)="openChatFromMessages(chatMessage)">
                             <div class="message-card d-flex align-items-center">
-                                <div mat-card-avatar class="me-4">
-                                    <img matListAvatar class="w-50px h-50px user-profile-picture"
-                                        [src]="chatMessage.recipientProfilePicture || 'img/default-avatar.png'" />
+                                <div mat-card-avatar class="me-4 position-relative">
+                                    <ng-container *ngIf="chatMessage.isGroup && !chatMessage.recipientProfilePicture; else chatAvatarImg">
+                                        <div class="w-50px h-50px group-avatar-fallback">
+                                            <mat-icon>groups</mat-icon>
+                                        </div>
+                                    </ng-container>
+                                    <ng-template #chatAvatarImg>
+                                        <img matListAvatar class="w-50px h-50px user-profile-picture"
+                                            [src]="chatMessage.recipientProfilePicture || 'img/default-avatar.png'" />
+                                    </ng-template>
+                                    <span *ngIf="chatMessage.isGroup" class="group-indicator-badge" matTooltip="Group chat">
+                                        <mat-icon>groups</mat-icon>
+                                    </span>
                                 </div>
                                 <div>
-                                    <span matListItemTitle [ngClass]="chatMessage.isSeen ? 'seen' : 'notSeen'">{{
-                                        chatMessage.recipientFirstName }} {{ chatMessage.recipientLastName }}</span>
+                                    <span matListItemTitle [ngClass]="chatMessage.isSeen ? 'seen' : 'notSeen'">
+                                        {{ chatMessage.recipientFirstName }} {{ chatMessage.recipientLastName }}
+                                    </span>
                                     <span matListItemLine [ngClass]="chatMessage.isSeen ? 'seen' : 'notSeen'">
                                         <span *ngIf="chatMessage.isSentMessage" class="text-secondary"
                                             [ngClass]="chatMessage.isSeen ? 'seen' : 'notSeen'">You: </span>
+                                        <span *ngIf="!chatMessage.isSentMessage && chatMessage.isGroup && chatMessage.senderFirstName"
+                                            class="text-secondary">{{ chatMessage.senderFirstName }}: </span>
                                         <span *ngIf="chatMessage.hasMedia" class="text-secondary"
                                             [ngClass]="chatMessage.isSeen ? 'seen' : 'notSeen'">Sent {{
                                             getMediaType(chatMessage.mediaType) }}</span>
@@ -69,6 +86,7 @@
                 </div>
             </mat-tab>
 
+            <!-- Contacts Tab -->
             <mat-tab label="Contacts">
                 <div class="flex-content-center mt-1 h-50px" *ngIf="!hasContactsLoaded">
                     <div class="load-wrapp">
@@ -82,7 +100,8 @@
                 <ng-scrollbar *ngIf="contactsList.length > 0; else noContactsPage" (scroll)="onScrollContacts($event)">
                     <mat-selection-list>
                         <mat-list-item *ngFor="let contact of contactsList; index as i" class="contacts-list"
-                            [ngClass]="{'selected': contact.id==selectedChatId}" (click)="openChat(contact.id)">
+                            [ngClass]="{'selected': contact.id == selectedChatId && !selectedChatIsGroup}"
+                            (click)="openChat(contact.id, false)">
                             <mat-card class="contact-card bg-none">
                                 <mat-card-header>
                                     <div mat-card-avatar>
@@ -112,6 +131,69 @@
                         <br>
                         <button mat-stroked-button class="mt-3 mb-3" (click)="addContacts()">
                             Add Contacts
+                        </button>
+                    </div>
+                </ng-template>
+            </mat-tab>
+
+            <!-- Groups Tab -->
+            <mat-tab label="Groups">
+                <div class="px-2 pt-2 pb-1">
+                    <button mat-stroked-button color="primary" class="w-100" (click)="createGroup()">
+                        <mat-icon>group_add</mat-icon>
+                        New Group
+                    </button>
+                </div>
+
+                <div class="flex-content-center mt-1 h-50px" *ngIf="!hasGroupsLoaded">
+                    <div class="load-wrapp">
+                        <div class="load-3">
+                            <div class="line"></div>
+                            <div class="line"></div>
+                            <div class="line"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <ng-scrollbar *ngIf="groupsList.length > 0; else noGroupsPage">
+                    <mat-selection-list>
+                        <mat-list-item *ngFor="let group of groupsList" class="contacts-list"
+                            [ngClass]="{'selected': group.id == selectedChatId && selectedChatIsGroup}"
+                            (click)="openGroupChat(group)">
+                            <mat-card class="contact-card bg-none">
+                                <mat-card-header>
+                                    <div mat-card-avatar>
+                                        <img *ngIf="group.profilePicture" matListAvatar
+                                            class="w-40px h-40px user-profile-picture"
+                                            [src]="group.profilePicture" />
+                                        <div *ngIf="!group.profilePicture" class="w-40px h-40px group-avatar-fallback-sm">
+                                            <mat-icon>groups</mat-icon>
+                                        </div>
+                                    </div>
+                                    <mat-card-title class="d-flex align-items-center gap-2">
+                                        <span>{{ group.name }}</span>
+                                        <span *ngIf="group.currentUserRole !== null && group.currentUserRole >= groupRoleEnum.Admin"
+                                            class="group-role-chip"
+                                            [class.owner-chip]="group.currentUserRole === groupRoleEnum.Owner">
+                                            {{ getRoleLabel(group.currentUserRole) }}
+                                        </span>
+                                    </mat-card-title>
+                                    <mat-card-subtitle class="mt-1">
+                                        {{ group.memberCount }} member{{ group.memberCount === 1 ? '' : 's' }}
+                                    </mat-card-subtitle>
+                                </mat-card-header>
+                            </mat-card>
+                        </mat-list-item>
+                    </mat-selection-list>
+                </ng-scrollbar>
+
+                <ng-template #noGroupsPage>
+                    <div class="text-center mt-3 mb-3" *ngIf="hasGroupsLoaded">
+                        <span>No groups found</span>
+                        <br>
+                        <button mat-stroked-button color="primary" class="mt-3 mb-3" (click)="createGroup()">
+                            <mat-icon>group_add</mat-icon>
+                            Create a Group
                         </button>
                     </div>
                 </ng-template>

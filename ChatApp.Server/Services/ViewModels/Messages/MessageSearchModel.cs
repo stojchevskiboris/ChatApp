@@ -4,6 +4,8 @@
     {
         public int RecipientId { get; set; }
 
-        public string Query { get; set; }
+        public bool IsGroup { get; set; }
+
+        public string Query { get; set; } = string.Empty;
     }
 }

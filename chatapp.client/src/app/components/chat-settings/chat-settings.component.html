@@ -6,20 +6,99 @@
 
 <ng-scrollbar #scrollbarRef="ngScrollbar">
   <main>
-    <!-- Profile Section -->
-
-    <div class="text-center">
+    <!-- Direct Chat Profile Section -->
+    <div class="text-center" *ngIf="!isGroup">
       <img matListAvatar class="w-100px h-100px user-profile-picture mb-2 mt-3" [src]="recipientProfilePicture" />
       <h2>{{ recipient?.firstName }} {{ recipient?.lastName }}</h2>
       <h5 class="text-secondary">({{ recipient?.username }})</h5>
     </div>
+
+    <!-- Group Profile Section -->
+    <div class="text-center px-3" *ngIf="isGroup && group">
+      <img *ngIf="group.profilePicture" class="w-100px h-100px user-profile-picture mb-2 mt-3" [src]="group.profilePicture" />
+      <div *ngIf="!group.profilePicture" class="w-100px h-100px group-avatar-lg mx-auto mb-2 mt-3">
+        <mat-icon>groups</mat-icon>
+      </div>
+      <h2 class="mb-1">{{ group.name }}</h2>
+      <p class="text-secondary fs-14 mb-2" *ngIf="group.description">{{ group.description }}</p>
+      <div class="text-secondary fs-12 mb-3">{{ group.memberCount }} member{{ group.memberCount === 1 ? '' : 's' }}</div>
+
+      <div class="d-flex justify-content-center flex-wrap gap-2 mb-2">
+        <button mat-stroked-button color="primary" *ngIf="isAdminOrOwner" (click)="openEditGroupDialog(0, false)">
+          <mat-icon>edit</mat-icon> Edit
+        </button>
+        <button mat-stroked-button color="primary" *ngIf="isAdminOrOwner" (click)="openEditGroupDialog(1, true)">
+          <mat-icon>person_add</mat-icon> Add
+        </button>
+        <button mat-stroked-button (click)="openEditGroupDialog(1, false)">
+          <mat-icon>settings</mat-icon> Manage
+        </button>
+      </div>
+    </div>
+
+    <!-- Group Members Section -->
+    <section class="section mt-3 px-3" *ngIf="isGroup && group">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <h5 class="section-header mb-0">Members ({{ group.memberCount }})</h5>
+      </div>
+      <div class="scrollable-container p-1">
+        <ng-scrollbar class="scrollable">
+          <div *ngFor="let member of group.members" class="member-item">
+            <div class="d-flex align-items-center gap-2 overflow-hidden">
+              <div class="position-relative flex-shrink-0">
+                <img class="w-35px h-35px user-profile-picture"
+                     [src]="member.profilePicture || defaultAvatar"
+                     alt="{{ member.username }}" />
+                <span class="online-dot-sm" *ngIf="isMemberActive(member.lastActive)"></span>
+              </div>
+              <div class="d-flex flex-column overflow-hidden">
+                <span class="fs-14 fw-medium text-overflow-ellipsis">
+                  {{ member.firstName }} {{ member.lastName }}
+                  <span class="text-secondary fw-normal" *ngIf="member.userId === currentUserId">(You)</span>
+                </span>
+                <span class="role-badge-xs" [ngClass]="getRoleBadgeClass(member.role)">
+                  {{ getRoleLabel(member.role) }}
+                </span>
+              </div>
+            </div>
+
+            <div *ngIf="canManageMember(member) || canChangeRole(member)">
+              <button mat-icon-button [matMenuTriggerFor]="memberMenu">
+                <mat-icon>more_vert</mat-icon>
+              </button>
+              <mat-menu #memberMenu="matMenu">
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role === groupRoleEnum.Member"
+                        (click)="updateMemberRole(member, groupRoleEnum.Admin)">
+                  <mat-icon>admin_panel_settings</mat-icon>
+                  <span>Make Admin</span>
+                </button>
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role === groupRoleEnum.Admin"
+                        (click)="updateMemberRole(member, groupRoleEnum.Member)">
+                  <mat-icon>person</mat-icon>
+                  <span>Remove Admin</span>
+                </button>
+                <button mat-menu-item *ngIf="canChangeRole(member) && member.role !== groupRoleEnum.Owner"
+                        (click)="updateMemberRole(member, groupRoleEnum.Owner)">
+                  <mat-icon>swap_horiz</mat-icon>
+                  <span>Transfer Ownership</span>
+                </button>
+                <button mat-menu-item *ngIf="canManageMember(member)"
+                        (click)="removeMember(member)">
+                  <mat-icon color="warn">person_remove</mat-icon>
+                  <span class="text-danger">Remove</span>
+                </button>
+              </mat-menu>
+            </div>
+          </div>
+        </ng-scrollbar>
+      </div>
+    </section>
 
     <!-- Shared Media Section -->
     <section class="section mt-4 px-3">
       <h5 class="section-header">Shared Media</h5>
 
       <div class="scrollable-container position-relative">
-        <!-- Loading Overlay (Inside Scrollable Container) -->
         <div class="loading-overlay" *ngIf="loadingSharedMedia">
           <div class="spinner"></div>
         </div>
@@ -35,12 +114,13 @@
         </div>
       </div>
     </section>
+
     <!-- Search Chat Section -->
-    <section class="section mt-4 px-3">
+    <section class="section mt-4 px-3 pb-3">
       <h5 class="section-header">Search in chat</h5>
       <div class="search-container d-flex align-items-center mb-3">
-        <input type="text" class="form-control" placeholder="Search messages..." [(ngModel)]="searchQuery" />
-
+        <input type="text" class="form-control" placeholder="Search messages..." [(ngModel)]="searchQuery"
+               (keyup.enter)="searchMessages()" />
         <button class="btn btn-primary" (click)="searchMessages()">Search</button>
       </div>
       <div class="scrollable-container" *ngIf="loadingSearchResults || searchResults.length > 0">
@@ -50,6 +130,9 @@
         <ng-scrollbar class="scrollable">
           <div *ngFor="let message of searchResults" class="search-result-item"
             (click)="onSelectSearchResult(message.id)">
+            <div class="fs-12 text-primary" *ngIf="isGroup && message.senderFirstName">
+              {{ message.senderFirstName }} {{ message.senderLastName }}
+            </div>
             <div class="message-content">{{ message.content }}</div>
             <div class="message-timestamp text-secondary">{{ message.createdAt | dateTimeLocale }}</div>
           </div>

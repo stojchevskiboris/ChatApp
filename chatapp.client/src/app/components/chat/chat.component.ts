@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, AfterViewChecked, AfterViewInit, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, AfterViewChecked, AfterViewInit, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
@@ -6,19 +6,30 @@ import { NgScrollbar } from 'ngx-scrollbar';
 import { AuthService } from '../../services/auth.service';
 import { MessageViewModel } from '../../models/message-view-model';
 import { UserViewModel } from '../../models/user-view-model';
+import { GroupViewModel } from '../../models/group-view-model';
 import { UserService } from '../../services/user.service';
+import { GroupService } from '../../services/group.service';
 import { interval, Subscription } from 'rxjs';
 import { MessageService } from '../../services/message.service';
 import { MediaMessageModel } from '../../models/media-message-model';
 import { MessageMediaViewModel } from '../../models/message-media-view-model';
 import { MediaViewModel } from '../../models/media-view-model';
 import { MediaPreviewDialogComponent } from '../dialogs/media-preview-dialog/media-preview-dialog.component';
+import { EditGroupDialogComponent, EditGroupDialogResult } from '../dialogs/edit-group-dialog/edit-group-dialog.component';
 import { SignalRService } from '../../services/signalr.service';
 import { RecentChatViewModel } from '../../models/recent-chat-view-model';
 import { ScrollDirection } from '../../models/enums/scroll-direction-enum';
 import { MessagesChatModel } from '../../models/messages-chat-model';
+import { GroupRoleEnum } from '../../models/enums/group-role-enum';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { ToastrService } from 'ngx-toastr';
+
+interface TypingUser {
+  userId: number;
+  name: string;
+  profilePicture: string;
+  timeoutId: any;
+}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -30,10 +41,13 @@ import { ToastrService } from 'ngx-toastr';
 export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewInit, AfterViewChecked {
 
   @Input() recipientId: number | null = null;
+  @Input() isGroup: boolean = false;
   @Input() searchedMessageId: number = -1;
+  @Input() groupRefreshEvent: number = 0;
   @Output() toggleChatSettings = new EventEmitter();
   @Output() newSentChatMessage = new EventEmitter<RecentChatViewModel>();
   @Output() newSharedMedia = new EventEmitter<MediaViewModel>();
+  @Output() groupChanged = new EventEmitter();
   @Output() closeChatBtnEmitter = new EventEmitter();
   @Output() closeChatBtnDesktopEmitter = new EventEmitter();
 
@@ -42,9 +56,11 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   @ViewChild('fileInput') fileInput: any;
   @ViewChild('autosize') autosize: CdkTextareaAutosize;
 
+  private dialogRefManager = inject(MatDialog);
   currentUserId: number = 0;
   currentUser: UserViewModel;
   recipient: UserViewModel = null;
+  group: GroupViewModel = null;
   messages: MessageViewModel[] = [];
 
   hasScrolledToBottom: boolean = false;
@@ -55,7 +71,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   showGifSearch: boolean = false;
   isMediaSelected: boolean = false;
   selectedMedia: MediaMessageModel[] = [];
-  maxFileSizeMB: number = 20; // Maximum file size limit in MB
+  maxFileSizeMB: number = 20;
   errorMessage: string | null = null;
   recipientProfilePicture: string = this.defaultAvatar;
   loading: boolean = false;
@@ -70,16 +86,132 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   canLoadMessagesSemaphore = true;
   fetchingOlderMessages = false;
   prevScrollPosMessages = 0;
+
+  // Direct typing indicator
   recipientIsTyping: boolean = false;
   recipientIsTypingCounter: number = 0;
-  typingText: string = "Typing";
+  typingText: string = 'Typing';
   typingInterval: any;
+
+  // Group multi-user typing indicator
+  typingUsers: Map<number, TypingUser> = new Map<number, TypingUser>();
+  private lastTypingSentAt: number = 0;
+
+  groupRoleEnum = GroupRoleEnum;
   mobileQuery: MediaQueryList;
   private _mobileQueryListener: () => void;
+  private hasInitialized = false;
+
+  // Bound SignalR handlers for clean unsubscription
+  private readonly handleReceiveMessage = (userFromId: number, message: MessageViewModel) => {
+    if (!this.isGroup && userFromId === this.recipientId) {
+      this.recipientIsTyping = false;
+      this.messages.push(message);
+      if (message.hasMedia) {
+        const media = this.mapToMediaViewModel(message);
+        this.sharedMedia.push(media);
+        this.addMediaToChatSettings(message);
+      }
+      this.messageService.setMessageSeen(message.id).subscribe(() => {
+        this.signalrService.setMessageSeen(this.recipientId, message.id).then(() => { });
+      });
+      this.cdr.detectChanges();
+      this.scrollToBottom();
+    }
+  };
+
+  private readonly handleReceiveGroupMessage = (groupId: number, message: MessageViewModel) => {
+    if (this.isGroup && groupId === this.recipientId) {
+      this.removeTypingUser(message.senderId);
+      if (message.senderId === this.currentUserId) {
+        return;
+      }
+      this.messages.push(message);
+      if (message.hasMedia) {
+        const media = this.mapToMediaViewModel(message);
+        this.sharedMedia.push(media);
+        this.addMediaToChatSettings(message);
+      }
+      this.cdr.detectChanges();
+      this.scrollToBottom();
+    }
+  };
+
+  private readonly handleDeletedMessage = (userFromId: number, messageId: number) => {
+    if (!this.isGroup && messageId != null && messageId != 0) {
+      this.messages = this.messages.filter(message => message.id !== messageId);
+      this.cdr.detectChanges();
+    }
+  };
+
+  private readonly handleDeletedGroupMessage = (groupId: number, messageId: number) => {
+    if (this.isGroup && groupId === this.recipientId && messageId != null && messageId != 0) {
+      this.messages = this.messages.filter(message => message.id !== messageId);
+      this.cdr.detectChanges();
+    }
+  };
+
+  private readonly handleSeenMessage = (userFromId: number, messageId: number) => {
+    if (!this.isGroup && messageId != null && messageId != 0) {
+      const message = this.messages.find(m => m.id === messageId);
+      if (message) {
+        this.messages
+          .filter(m => m.id <= messageId && m.senderId === this.currentUserId)
+          .forEach(m => m.isSeen = true);
+      }
+      this.cdr.detectChanges();
+    }
+  };
+
+  private readonly handleUserTyping = (userFromId: number) => {
+    if (!this.isGroup && userFromId === this.recipientId) {
+      this.messages.forEach(m => m.isSeen = true);
+      this.recipientIsTyping = true;
+      this.recipientIsTypingCounter++;
+      this.startTypingAnimation();
+      setTimeout(() => {
+        this.recipientIsTypingCounter--;
+        if (this.recipientIsTypingCounter === 0) {
+          this.recipientIsTyping = false;
+          this.stopTypingAnimation();
+        }
+        this.cdr.detectChanges();
+      }, 3500);
+      this.cdr.detectChanges();
+      this.scrollToBottom();
+    }
+  };
+
+  private readonly handleGroupUserTyping = (groupId: number, userFromId: number, senderName: string, senderProfilePicture: string) => {
+    if (!this.isGroup || groupId !== this.recipientId || userFromId === this.currentUserId) {
+      return;
+    }
+
+    const existing = this.typingUsers.get(userFromId);
+    if (existing?.timeoutId) {
+      clearTimeout(existing.timeoutId);
+    }
+
+    const timeoutId = setTimeout(() => {
+      this.typingUsers.delete(userFromId);
+      this.cdr.detectChanges();
+    }, 3500);
+
+    this.typingUsers.set(userFromId, {
+      userId: userFromId,
+      name: senderName || 'Someone',
+      profilePicture: senderProfilePicture || this.defaultAvatar,
+      timeoutId
+    });
+
+    this.cdr.detectChanges();
+    this.scrollToBottom();
+  };
 
   constructor(
     private authService: AuthService,
     private userService: UserService,
+    private groupService: GroupService,
     private messageService: MessageService,
     private signalrService: SignalRService,
     private cdr: ChangeDetectorRef,
@@ -98,9 +230,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       .then(() => this.setRecipient())
       .then(() => this.getRecentMessages())
       .then(() => this.connectSignalR())
-      .catch((error) => {
-        // console.error('Error in initialization sequence:', error);
-      });
+      .catch(() => { });
 
     this.setRecipientSubscription = interval(60000).subscribe(() => {
       this.setRecipient(false);
@@ -109,25 +239,38 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
 
   getCurrentUserDetails(): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.userService.getCurrentUserDetails()
-        .subscribe({
-          next: (response: UserViewModel) => {
-            if (response) {
-              this.currentUser = response;
-              resolve();
-            }
-          },
-          error: (error) => {
-            // console.error('Error loading user data:', error);
-            reject(error);
+      this.userService.getCurrentUserDetails().subscribe({
+        next: (response: UserViewModel) => {
+          if (response) {
+            this.currentUser = response;
+            resolve();
           }
-        });
+        },
+        error: (error) => {
+          reject(error);
+        }
+      });
     });
   }
 
   ngOnDestroy() {
-    this.setRecipientSubscription.unsubscribe();
+    if (this.setRecipientSubscription) {
+      this.setRecipientSubscription.unsubscribe();
+    }
     this.mobileQuery.removeListener(this._mobileQueryListener);
+    this.clearAllTypingUsers();
+    this.stopTypingAnimation();
+
+    const connection = this.signalrService.getHubConnection();
+    if (connection) {
+      connection.off('ReceiveMessage', this.handleReceiveMessage);
+      connection.off('ReceiveGroupMessage', this.handleReceiveGroupMessage);
+      connection.off('DeletedMessage', this.handleDeletedMessage);
+      connection.off('DeletedGroupMessage', this.handleDeletedGroupMessage);
+      connection.off('SeenMessage', this.handleSeenMessage);
+      connection.off('OnUserTyping', this.handleUserTyping);
+      connection.off('OnGroupUserTyping', this.handleGroupUserTyping);
+    }
   }
 
   ngAfterViewInit(): void {
@@ -139,18 +282,21 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       try {
         this.scrollToBottom();
         this.hasScrolledToBottom = true;
-      } catch (e) {
-        // console.log(e);
-      }
+      } catch { }
     }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['recipientId'] && !changes['recipientId'].firstChange) {
+    const recipientChanged = changes['recipientId'] && !changes['recipientId'].firstChange;
+    const isGroupChanged = changes['isGroup'] && !changes['isGroup'].firstChange;
+
+    if (recipientChanged || isGroupChanged) {
       this.noMessages = false;
       this.oldestMessageId = 0;
       this.searchedMessageId = -1;
       this.emptyMessages();
+      this.recipient = null;
+      this.group = null;
       this.setRecipient();
       this.getRecentMessages();
       this.newMessage = '';
@@ -162,6 +308,11 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       this.fetchingOlderMessages = false;
       this.recipientIsTyping = false;
       this.recipientIsTypingCounter = 0;
+      this.clearAllTypingUsers();
+    }
+
+    if (changes['groupRefreshEvent'] && !changes['groupRefreshEvent'].firstChange && this.isGroup && this.recipientId) {
+      this.setRecipient(false);
     }
 
     this.cdr.detectChanges();
@@ -170,15 +321,50 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       this.searchMessage();
     }
   }
+
+  get typingUsersList(): TypingUser[] {
+    return Array.from(this.typingUsers.values());
+  }
+
+  get groupTypingText(): string {
+    const users = this.typingUsersList;
+    if (users.length === 0) {
+      return '';
+    }
+    const firstNames = users.map(u => (u.name || 'Someone').split(' ')[0]);
+    if (firstNames.length === 1) {
+      return `${firstNames[0]} is typing`;
+    }
+    if (firstNames.length === 2) {
+      return `${firstNames[0]} and ${firstNames[1]} are typing`;
+    }
+    const remaining = firstNames.length - 2;
+    return `${firstNames[0]}, ${firstNames[1]} and ${remaining} other${remaining > 1 ? 's' : ''} are typing`;
+  }
+
+  get isCurrentUserGroupAdminOrOwner(): boolean {
+    if (!this.isGroup || !this.group) {
+      return false;
+    }
+    return (this.group.currentUserRole ?? GroupRoleEnum.Member) >= GroupRoleEnum.Admin;
+  }
+
+  canDeleteMessage(message: MessageViewModel): boolean {
+    if (message.senderId === this.currentUserId) {
+      return true;
+    }
+    return this.isGroup && this.isCurrentUserGroupAdminOrOwner;
+  }
+
   emptyMessages() {
     this.messages = [];
   }
 
   getRecentMessages(): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.messageService.getRecentMessages(this.recipientId).subscribe({
+      this.messageService.getRecentMessages(this.recipientId, this.isGroup).subscribe({
         next: (result: MessagesChatModel) => {
-          var messages: MessageViewModel[] = result.messages;
+          const messages: MessageViewModel[] = result.messages || [];
           this.oldestMessageId = result.oldestMessageId;
           if (!messages || messages.length === 0) {
             this.noMessages = true;
@@ -189,13 +375,14 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
             .map(msg => this.mapToMediaViewModel(msg));
           this.hasFetchedMessages = true;
           this.cdr.detectChanges();
-          var lastMessageId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : 0
-          this.signalrService.setMessageSeen(this.recipientId, lastMessageId).then(() => { })
+          if (!this.isGroup) {
+            const lastMessageId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : 0;
+            this.signalrService.setMessageSeen(this.recipientId, lastMessageId).then(() => { });
+          }
           resolve();
         },
         error: (error: HttpErrorResponse) => {
           this.hasFetchedMessages = true;
-          // console.error('Error fetching messages:', error);
           reject(error);
         },
         complete: () => {
@@ -209,66 +396,49 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
 
   connectSignalR(): Promise<void> {
     return new Promise((resolve) => {
-
-      var connection = this.signalrService.getHubConnection();
-      connection.on('ReceiveMessage', (userFromId: number, message: MessageViewModel) => {
-        if (userFromId === this.recipientId) {
-          this.recipientIsTyping = false;
-          this.messages.push(message);
-          if (message.hasMedia) {
-            const media = this.mapToMediaViewModel(message);
-            this.sharedMedia.push(media);
-            this.addMediaToChatSettings(message);
-          }
-          this.messageService.setMessageSeen(message.id).subscribe(data => { 
-            this.signalrService.setMessageSeen(this.recipientId, message.id).then(() => { })
-          });
-          this.cdr.detectChanges();
-          this.scrollToBottom();
-        }
-      });
-
-      connection.on('DeletedMessage', (userFromId: number, messageId: number) => {
-        if (messageId != null && messageId != 0) {
-          this.messages = this.messages.filter(message => message.id !== messageId);
-        }
-      });
-
-      connection.on('SeenMessage', (userFromId: number, messageId: number) => {
-        if (messageId != null && messageId != 0) {
-          const message = this.messages.find(m => m.id === messageId);
-          if (message) {
-            this.messages
-              .filter(m => m.id <= messageId && m.senderId === this.currentUserId)
-              .forEach(m => m.isSeen = true);
-          }
-        }
-      });
-
-      connection.on('OnUserTyping', (userFromId: number) => {
-        if (userFromId === this.recipientId) {
-          this.messages.forEach(m => m.isSeen = true);
-          this.recipientIsTyping = true;
-          this.recipientIsTypingCounter++;
-          this.startTypingAnimation();
-          setTimeout(() => {
-            this.recipientIsTypingCounter--;
-            if (this.recipientIsTypingCounter === 0) {
-              this.recipientIsTyping = false;
-              this.stopTypingAnimation();
-            }
-          }, 3500);
-          this.cdr.detectChanges();
-          this.scrollToBottom();
-        }
-      });
+      const connection = this.signalrService.getHubConnection();
+      if (connection) {
+        connection.on('ReceiveMessage', this.handleReceiveMessage);
+        connection.on('ReceiveGroupMessage', this.handleReceiveGroupMessage);
+        connection.on('DeletedMessage', this.handleDeletedMessage);
+        connection.on('DeletedGroupMessage', this.handleDeletedGroupMessage);
+        connection.on('SeenMessage', this.handleSeenMessage);
+        connection.on('OnUserTyping', this.handleUserTyping);
+        connection.on('OnGroupUserTyping', this.handleGroupUserTyping);
+      }
       resolve();
     });
   }
 
+  private removeTypingUser(userId: number): void {
+    const existing = this.typingUsers.get(userId);
+    if (existing?.timeoutId) {
+      clearTimeout(existing.timeoutId);
+    }
+    this.typingUsers.delete(userId);
+  }
+
+  private clearAllTypingUsers(): void {
+    this.typingUsers.forEach(user => {
+      if (user.timeoutId) {
+        clearTimeout(user.timeoutId);
+      }
+    });
+    this.typingUsers.clear();
+  }
+
   typing() {
-    if (this.newMessage != "") {
-      this.signalrService.onTypingEvent(this.recipientId).then(() => { })
+    if (this.newMessage != '') {
+      const now = Date.now();
+      if (now - this.lastTypingSentAt < 1000) {
+        return;
+      }
+      this.lastTypingSentAt = now;
+      if (this.isGroup) {
+        this.signalrService.onGroupTypingEvent(this.recipientId).then(() => { });
+      } else {
+        this.signalrService.onTypingEvent(this.recipientId).then(() => { });
+      }
     }
   }
 
@@ -277,7 +447,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       let dots = 0;
       this.typingInterval = setInterval(() => {
         dots = (dots + 1) % 4;
-        this.typingText = "Typing" + ".".repeat(dots);
+        this.typingText = 'Typing' + '.'.repeat(dots);
       }, 500);
     }
   }
@@ -286,22 +456,22 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     if (this.typingInterval) {
       clearInterval(this.typingInterval);
       this.typingInterval = null;
-      this.typingText = "Typing";
+      this.typingText = 'Typing';
     }
   }
 
   handleMediaUpload(event: Event): void {
-    var mediaToUpload = 0;
+    let mediaToUpload = 0;
     const input = event.target as HTMLInputElement;
     this.errorMessage = null;
     if (input.files && input.files.length > 0) {
       this.isMediaSelected = true;
-      this.newMessage = "";
+      this.newMessage = '';
       for (let i = 0; i < input.files.length; i++) {
         const file = input.files[i];
         if (file.size > this.maxFileSizeMB * 1024 * 1024) {
           this.errorMessage = `File ${file.name} exceeds the maximum allowed size of ${this.maxFileSizeMB} MB.`;
-          continue; // Skip this file
+          continue;
         }
         mediaToUpload++;
         const reader = new FileReader();
@@ -314,8 +484,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
         };
         reader.readAsDataURL(file);
       }
-    }
-    else {
+    } else {
       this.isMediaSelected = false;
     }
     if (mediaToUpload == 0) {
@@ -333,13 +502,11 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   }
 
   onImageUploadClick() {
-    this.fileInput.nativeElement.click()
+    this.fileInput.nativeElement.click();
     this.showGifSearch = false;
   }
 
   handleGifSelected(gifUrl: string): void {
-    // console.log('Selected GIF:', gifUrl);
-
     this.messageService.uploadGif(gifUrl).subscribe({
       next: (uploadResponse) => {
         if (uploadResponse.url) {
@@ -351,11 +518,17 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
             fileSize: uploadResponse.fileLength,
             createdAt: new Date().toISOString(),
             modifiedAt: new Date().toISOString()
-          }
+          };
           const mediaMessage: MessageViewModel = {
             id: -5,
             senderId: this.currentUserId,
-            recipientId: this.recipient?.id || 0,
+            senderFirstName: this.currentUser?.firstName,
+            senderLastName: this.currentUser?.lastName,
+            senderUsername: this.currentUser?.username,
+            senderProfilePicture: this.currentUser?.profilePicture,
+            recipientId: this.recipientId || 0,
+            isGroupMessage: this.isGroup,
+            groupId: this.isGroup ? this.recipientId : null,
             content: uploadResponse.url,
             type: 'image/gif',
             media: media,
@@ -366,34 +539,29 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
             modifiedAt: new Date().toISOString(),
           };
 
-          // console.log('Sending media message:', mediaMessage);
-
           this.emitNewSentMessage(mediaMessage);
           this.addMediaToChatSettings(mediaMessage);
           this.messages.push(mediaMessage);
-          var item = this.mapToMediaViewModel(mediaMessage);
+          const item = this.mapToMediaViewModel(mediaMessage);
           this.sharedMedia.push(item);
           this.scrollToBottom(true);
           this.messageService.sendMessage(mediaMessage).subscribe({
             next: (response: number) => {
               mediaMessage.id = response;
-              this.signalrService.sendMessage(this.recipientId, mediaMessage).then(() => {
-                // console.log('Message sent successfully via SignalR');
-              })
+              if (this.isGroup) {
+                this.signalrService.sendGroupMessage(this.recipientId, mediaMessage).then(() => { });
+              } else {
+                this.signalrService.sendMessage(this.recipientId, mediaMessage).then(() => { });
+              }
             },
-            error: (err: HttpErrorResponse) => {
-              // console.log(err);
-              // this.toastr.error('Failed to send media message');
-            },
+            error: () => { },
             complete: () => {
               this.loading = false;
             },
           });
         }
       },
-      error: (err) => {
-        // console.log(err);
-        // this.toastr.error('Failed to upload media');
+      error: () => {
         this.loading = false;
       },
     });
@@ -409,9 +577,9 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   hideGifSearch() {
     this.showGifSearch = false;
   }
-  
+
   handleKeydown(event: KeyboardEvent): void {
-    var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
     if (event.key === 'Enter') {
       if (event.shiftKey || isMobile) {
@@ -423,16 +591,23 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     }
   }
 
-  sendMessage(event:any = null): void {
-    if (event){
+  sendMessage(event: any = null): void {
+    if (event) {
       event.preventDefault();
     }
+
     // Text Message
     if (this.newMessage.trim()) {
       const textMessage: MessageViewModel = {
         id: -5,
         senderId: this.currentUserId,
-        recipientId: this.recipient?.id || 0,
+        senderFirstName: this.currentUser?.firstName,
+        senderLastName: this.currentUser?.lastName,
+        senderUsername: this.currentUser?.username,
+        senderProfilePicture: this.currentUser?.profilePicture,
+        recipientId: this.recipientId || 0,
+        isGroupMessage: this.isGroup,
+        groupId: this.isGroup ? this.recipientId : null,
         content: this.newMessage.trim(),
         hasMedia: false,
         type: 'text',
@@ -447,18 +622,19 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       this.messages.push(textMessage);
       this.scrollToBottom(true);
       this.newMessage = '';
+      this.lastTypingSentAt = 0;
       this.messageService.sendMessage(textMessage).subscribe({
         next: (response: number) => {
-              textMessage.id = response;
-              this.signalrService.sendMessage(this.recipientId, textMessage).then(() => {
-            // console.log('Message sent successfully via SignalR');
-          })
+          textMessage.id = response;
+          if (this.isGroup) {
+            this.signalrService.sendGroupMessage(this.recipientId, textMessage).then(() => { });
+          } else {
+            this.signalrService.sendMessage(this.recipientId, textMessage).then(() => { });
+          }
         },
-        error: (err: HttpErrorResponse) => {
-        },
-        complete: () => {
-        },
-      })
+        error: () => { },
+        complete: () => { },
+      });
     }
 
     // Media Message
@@ -470,7 +646,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
         this.messageService.uploadMedia(formData).subscribe({
           next: (uploadResponse) => {
             if (uploadResponse.url) {
-              const media: MessageMediaViewModel = {
+              const mediaModel: MessageMediaViewModel = {
                 id: -5,
                 messageId: -5,
                 url: uploadResponse.url,
@@ -478,14 +654,20 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
                 fileSize: uploadResponse.fileLength,
                 createdAt: new Date().toISOString(),
                 modifiedAt: new Date().toISOString()
-              }
+              };
               const mediaMessage: MessageViewModel = {
                 id: -5,
                 senderId: this.currentUserId,
-                recipientId: this.recipient?.id || 0,
+                senderFirstName: this.currentUser?.firstName,
+                senderLastName: this.currentUser?.lastName,
+                senderUsername: this.currentUser?.username,
+                senderProfilePicture: this.currentUser?.profilePicture,
+                recipientId: this.recipientId || 0,
+                isGroupMessage: this.isGroup,
+                groupId: this.isGroup ? this.recipientId : null,
                 content: uploadResponse.url,
-                type: media.fileType,
-                media: media,
+                type: mediaModel.fileType,
+                media: mediaModel,
                 hasMedia: true,
                 isSeen: false,
                 parentMessageId: 0,
@@ -493,26 +675,23 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
                 modifiedAt: new Date().toISOString(),
               };
 
-              // console.log('Sending media message:', mediaMessage);
-
               this.emitNewSentMessage(mediaMessage);
               this.addMediaToChatSettings(mediaMessage);
               this.messages.push(mediaMessage);
-              var item = this.mapToMediaViewModel(mediaMessage);
+              const item = this.mapToMediaViewModel(mediaMessage);
               this.sharedMedia.push(item);
 
               this.scrollToBottom(true);
               this.messageService.sendMessage(mediaMessage).subscribe({
                 next: (response: number) => {
                   mediaMessage.id = response;
-                  this.signalrService.sendMessage(this.recipientId, mediaMessage).then(() => {
-                    // console.log('Message sent successfully via SignalR');
-                  })
+                  if (this.isGroup) {
+                    this.signalrService.sendGroupMessage(this.recipientId, mediaMessage).then(() => { });
+                  } else {
+                    this.signalrService.sendMessage(this.recipientId, mediaMessage).then(() => { });
+                  }
                 },
-                error: (err: HttpErrorResponse) => {
-                  // console.log(err);
-                  // this.toastr.error('Failed to send media message');
-                },
+                error: () => { },
                 complete: () => {
                   if (index === this.selectedMedia.length - 1) {
                     this.loading = false;
@@ -521,9 +700,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
               });
             }
           },
-          error: (err) => {
-            // console.log(err);
-            // this.toastr.error('Failed to upload media');
+          error: () => {
             if (index === this.selectedMedia.length - 1) {
               this.loading = false;
             }
@@ -540,26 +717,32 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
 
   deleteMessage(message: MessageViewModel, i: number) {
     if (message.id > 0) {
-      if (message.senderId != this.currentUserId) {
+      if (!this.canDeleteMessage(message)) {
         this.toastr.warning('You can`t delete messages that are not sent by you');
         return;
       }
 
       this.messageService.deleteMessage(message.id).subscribe({
         next: (response: boolean) => {
+          if (!response) {
+            this.toastr.warning('Could not delete message');
+            return;
+          }
           this.messages.splice(i, 1);
           this.toastr.info('Message deleted successfully');
-          this.signalrService.deleteMessage(this.recipientId, message.id).then(() => { })
-          if(i === this.messages.length){
+          if (this.isGroup) {
+            this.signalrService.deleteGroupMessage(this.recipientId, message.id).then(() => { });
+          } else {
+            this.signalrService.deleteMessage(this.recipientId, message.id).then(() => { });
+          }
+          if (i === this.messages.length) {
             message.hasMedia = false;
-            message.content = '*Deleted*'
+            message.content = '*Deleted*';
             this.emitNewSentMessage(message);
           }
         },
-        error: (err: HttpErrorResponse) => { },
-        complete: () => { },
+        error: () => { }
       });
-
     }
   }
 
@@ -567,17 +750,37 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     if (withLoading) {
       this.loading = true;
     }
+
+    if (this.isGroup) {
+      return new Promise((resolve, reject) => {
+        this.groupService.getGroupDetails(this.recipientId).subscribe({
+          next: (model: GroupViewModel) => {
+            this.group = model;
+            this.recipient = null;
+            this.recipientProfilePicture = model.profilePicture || this.defaultAvatar;
+            this.loading = false;
+            this.cdr.detectChanges();
+            resolve();
+          },
+          error: (err: HttpErrorResponse) => {
+            this.loading = false;
+            reject(err);
+          }
+        });
+      });
+    }
+
     return new Promise((resolve, reject) => {
       this.userService.getUserDetails(this.recipientId).subscribe({
         next: (model: UserViewModel) => {
           this.recipient = new UserViewModel();
           this.cdr.detectChanges();
           this.recipient = model;
+          this.group = null;
           this.recipientProfilePicture = model.profilePicture || this.defaultAvatar;
           resolve();
         },
         error: (err: HttpErrorResponse) => {
-          // console.error('Error setting recipient:', err);
           this.loading = false;
           reject(err);
         },
@@ -589,16 +792,63 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     });
   }
 
+  openEditGroupDialog(): void {
+    if (!this.isGroup || !this.group) {
+      return;
+    }
+    const dialogRef = this.dialogRefManager.open(EditGroupDialogComponent, {
+      width: '540px',
+      maxWidth: '95vw',
+      data: { groupId: this.group.id, initialTab: 0 }
+    });
+
+    dialogRef.afterClosed().subscribe((result: EditGroupDialogResult) => {
+      if (!result) {
+        return;
+      }
+      if (result.action === 'left' || result.action === 'deleted') {
+        this.groupChanged.emit();
+        this.closeChatWindowDesktop();
+      } else if (result.action === 'updated') {
+        this.setRecipient(false);
+        this.groupChanged.emit();
+      }
+    });
+  }
+
+  getSenderDisplayName(message: MessageViewModel): string {
+    const full = `${message.senderFirstName || ''} ${message.senderLastName || ''}`.trim();
+    if (full) {
+      return full;
+    }
+    if (message.senderUsername) {
+      return message.senderUsername;
+    }
+    const member = this.group?.members?.find(m => m.userId === message.senderId);
+    if (member) {
+      return `${member.firstName} ${member.lastName}`.trim() || member.username;
+    }
+    return 'Member';
+  }
+
+  getSenderAvatar(message: MessageViewModel): string {
+    if (message.senderProfilePicture) {
+      return message.senderProfilePicture;
+    }
+    const member = this.group?.members?.find(m => m.userId === message.senderId);
+    return member?.profilePicture || this.defaultAvatar;
+  }
+
   scrollToBottom(forceScroll: boolean = false) {
-    if (forceScroll || !this.fetchingOlderMessages) {
+    if ((forceScroll || !this.fetchingOlderMessages) && this.scrollable) {
       this.showScrollToBottom = false;
-      this.scrollable.scrollTo({ bottom: -500, duration: 300 })
+      this.scrollable.scrollTo({ bottom: -500, duration: 300 });
       this.cdr.detectChanges();
     }
   }
 
   scrollToTop() {
-    this.scrollable.scrollTo({ top: 0, duration: 300 })
+    this.scrollable.scrollTo({ top: 0, duration: 300 });
   }
 
   searchMessage() {
@@ -619,8 +869,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
         }, 7000);
       } else {
         if (!this.fetchingOlderMessages) {
-          // console.log('Message not found locally. Fetching from server...');
-          this.fetchMessagesNewerThanMessageId()
+          this.fetchMessagesNewerThanMessageId();
         }
       }
     }
@@ -629,21 +878,20 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   fetchMessagesNewerThanMessageId() {
     this.loadingOlderMessages = true;
     this.fetchingOlderMessages = true;
-    // this.scrollToTop();
     if (this.oldestMessageId == -2) {
       this.loadingOlderMessages = false;
       return;
     }
 
-    this.messageService.fetchMessagesNewerThanMessageId(this.searchedMessageId, this.recipientId).subscribe({
+    this.messageService.fetchMessagesNewerThanMessageId(this.searchedMessageId, this.recipientId, this.isGroup).subscribe({
       next: (result: MessagesChatModel) => {
-        var fetchedMessages: MessageViewModel[] = result.messages;
+        const fetchedMessages: MessageViewModel[] = result.messages || [];
         this.oldestMessageId = result.oldestMessageId;
         if (!fetchedMessages || fetchedMessages.length === 0) {
           this.noOlderMessages = true;
         }
         this.messages = fetchedMessages;
-        var fetchedMedia = fetchedMessages
+        const fetchedMedia = fetchedMessages
           .filter(x => x.hasMedia)
           .map(msg => this.mapToMediaViewModel(msg));
         this.sharedMedia = fetchedMedia;
@@ -653,11 +901,10 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
         }, 1000);
         this.cdr.detectChanges();
       },
-      error: (error: HttpErrorResponse) => {
+      error: () => {
         setTimeout(() => {
           this.loadingOlderMessages = false;
         }, 1000);
-        // console.error('Error fetching older messages:', error);
       },
       complete: () => {
         setTimeout(() => {
@@ -669,17 +916,22 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
 
   toggleSettings() {
     this.showGifSearch = false;
-    this.toggleChatSettings.emit()
+    this.toggleChatSettings.emit();
   }
 
   emitNewSentMessage(message: MessageViewModel): void {
     const newRecentChat: RecentChatViewModel = {
       id: message.id,
       recipientId: this.recipientId,
-      recipientUsername: this.recipient?.username ?? '',
-      recipientFirstName: this.recipient?.firstName ?? '',
-      recipientLastName: this.recipient?.lastName ?? '',
-      recipientProfilePicture: this.recipient?.profilePicture,
+      isGroup: this.isGroup,
+      groupId: this.isGroup ? this.recipientId : null,
+      senderId: this.currentUserId,
+      senderFirstName: this.currentUser?.firstName || '',
+      senderLastName: this.currentUser?.lastName || '',
+      recipientUsername: this.isGroup ? '' : (this.recipient?.username ?? ''),
+      recipientFirstName: this.isGroup ? (this.group?.name ?? '') : (this.recipient?.firstName ?? ''),
+      recipientLastName: this.isGroup ? '' : (this.recipient?.lastName ?? ''),
+      recipientProfilePicture: this.isGroup ? (this.group?.profilePicture || '') : (this.recipient?.profilePicture || ''),
       content: message.content,
       hasMedia: message.hasMedia,
       mediaType: message.media?.fileType || '',
@@ -693,24 +945,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   }
 
   addMediaToChatSettings(message: MessageViewModel): void {
-    var sender = message.senderId == this.currentUserId ? this.currentUser : this.recipient;
-    var recipient = message.senderId != this.currentUserId ? this.currentUser : this.recipient;
-    const item: MediaViewModel = {
-      id: message.id,
-      url: message.media?.url,
-      fileType: message.media?.fileType,
-      fileSize: message.media?.fileSize,
-      sentToUsername: recipient?.username ?? '',
-      sentToFirstName: recipient?.firstName ?? '',
-      sentToLastName: recipient?.lastName ?? '',
-      sentToId: recipient?.id ?? 0,
-      sentFromFirstName: sender?.firstName ?? '',
-      sentFromUsername: sender?.username ?? '',
-      sentFromLastName: sender?.lastName ?? '',
-      sentFromId: sender?.id ?? 0,
-      createdAt: message.createdAt ? new Date(message.createdAt) : null,
-      modifiedAt: message.modifiedAt ? new Date(message.modifiedAt) : null
-    };
+    const item = this.mapToMediaViewModel(message);
     this.newSharedMedia.emit(item);
   }
 
@@ -719,7 +954,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       return false;
     }
 
-    var date: Date;
+    let date: Date;
 
     if (typeof lastActive === 'string') {
       if (lastActive.includes('T')) {
@@ -767,22 +1002,7 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   }
 
   openMediaPreview(msg: MessageViewModel) {
-    var isSent = msg.senderId == this.currentUserId;
-    var media = new MediaViewModel;
-    media.id = msg.id;
-    media.url = msg.media!.url;
-    media.fileType = msg.media!.fileType;
-    media.fileSize = msg.media!.fileSize;
-    media.sentFromId = isSent ? this.recipient.id : this.currentUser.id;
-    media.sentFromFirstName = isSent ? this.currentUser.firstName : this.recipient.firstName;
-    media.sentFromLastName = isSent ? this.currentUser.lastName : this.recipient.lastName;
-    media.sentFromUsername = isSent ? this.currentUser.username : this.recipient.username;
-    media.sentToId = isSent ? this.currentUser.id : this.recipient.id;
-    media.sentToFirstName = isSent ? this.recipient.firstName : this.currentUser.firstName;
-    media.sentToLastName = isSent ? this.recipient.lastName : this.currentUser.lastName;
-    media.sentToUsername = isSent ? this.recipient.username : this.currentUser.username;
-    media.createdAt = new Date(msg.createdAt);
-    media.modifiedAt = new Date(msg.modifiedAt);
+    const media = this.mapToMediaViewModel(msg);
     this.dialog.open(MediaPreviewDialogComponent, {
       data: { media, sharedMedia: this.sharedMedia },
       maxWidth: '90vw',
@@ -825,9 +1045,6 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     return currentIndex < this.sharedMedia.length - 1;
   }
 
-
-  private hasInitialized = false;
-
   onScrollMessages(event: any): void {
     const scrollPosition = event.target.scrollTop;
     const scrollHeight = event.target.scrollHeight;
@@ -836,10 +1053,10 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     const scrollDirection = scrollPosition > this.prevScrollPosMessages ? ScrollDirection.Down : ScrollDirection.Up;
     this.prevScrollPosMessages = scrollPosition;
 
-    const threshold = 10; // Threshold for bottom and top detection
+    const threshold = 10;
     if (!this.hasInitialized) {
       setTimeout(() => {
-        this.hasInitialized = true; // Prevent fetch on the first scroll event
+        this.hasInitialized = true;
       }, 1000);
       return;
     }
@@ -857,21 +1074,17 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
       this.canLoadMessagesSemaphore = false;
       setTimeout(() => {
         this.canLoadMessagesSemaphore = true;
-      }, 500)
+      }, 500);
       this.showScrollToBottom = false;
-      // console.log('Reached the bottom of the message list');
     }
   }
-
 
   onTopReached(): void {
     if (this.canLoadMessagesSemaphore) {
       this.canLoadMessagesSemaphore = false;
       setTimeout(() => {
         this.canLoadMessagesSemaphore = true;
-      }, 500)
-
-      // console.log('Reached the top of the message list');
+      }, 500);
       this.fetchOlderMessages();
     }
   }
@@ -882,21 +1095,20 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     this.fetchingOlderMessages = true;
     this.scrollable.scrollToElement('#oldestMessageTag', { top: 10, duration: 0 });
     this.cdr.detectChanges();
-    // this.scrollToTop();
     if (this.oldestMessageId == -2) {
       this.loadingOlderMessages = false;
       return;
     }
 
-    this.messageService.fetchOlderMessages(this.oldestMessageId, this.recipientId).subscribe({
+    this.messageService.fetchOlderMessages(this.oldestMessageId, this.recipientId, this.isGroup).subscribe({
       next: (result: MessagesChatModel) => {
-        var fetchedMessages: MessageViewModel[] = result.messages;
+        const fetchedMessages: MessageViewModel[] = result.messages || [];
         this.oldestMessageId = result.oldestMessageId;
         if (!fetchedMessages || fetchedMessages.length === 0) {
           this.noOlderMessages = true;
         }
         this.messages.unshift(...fetchedMessages);
-        var fetchedMedia = fetchedMessages
+        const fetchedMedia = fetchedMessages
           .filter(x => x.hasMedia)
           .map(msg => this.mapToMediaViewModel(msg));
         this.sharedMedia.unshift(...fetchedMedia);
@@ -905,11 +1117,10 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
         }, 1000);
         this.cdr.detectChanges();
       },
-      error: (error: HttpErrorResponse) => {
+      error: () => {
         setTimeout(() => {
           this.loadingOlderMessages = false;
         }, 1000);
-        // console.error('Error fetching older messages:', error);
       },
       complete: () => {
         setTimeout(() => {
@@ -928,7 +1139,6 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
   }
 
   isMoreThanSevenDays(value) {
-    const locale = 'en-US';
     let date: Date;
 
     if (typeof value === 'string') {
@@ -959,21 +1169,36 @@ export class ChatComponent implements OnInit, OnChanges, OnDestroy, AfterViewIni
     }
   }
 
-  private mapToMediaViewModel(msg: MessageViewModel) {
-    var isSent = msg.senderId == this.currentUserId;
-    var media = new MediaViewModel;
+  private mapToMediaViewModel(msg: MessageViewModel): MediaViewModel {
+    const media = new MediaViewModel();
     media.id = msg.id;
-    media.url = msg.media!.url;
-    media.fileType = msg.media!.fileType;
-    media.fileSize = msg.media!.fileSize;
-    media.sentFromId = isSent ? this.recipient.id : this.currentUser.id;
-    media.sentFromFirstName = isSent ? this.currentUser.firstName : this.recipient.firstName;
-    media.sentFromLastName = isSent ? this.currentUser.lastName : this.recipient.lastName;
-    media.sentFromUsername = isSent ? this.currentUser.username : this.recipient.username;
-    media.sentToId = isSent ? this.currentUser.id : this.recipient.id;
-    media.sentToFirstName = isSent ? this.recipient.firstName : this.currentUser.firstName;
-    media.sentToLastName = isSent ? this.recipient.lastName : this.currentUser.lastName;
-    media.sentToUsername = isSent ? this.recipient.username : this.currentUser.username;
+    media.url = msg.media?.url || msg.content;
+    media.fileType = msg.media?.fileType || msg.type;
+    media.fileSize = msg.media?.fileSize || 0;
+
+    if (this.isGroup) {
+      const isSent = msg.senderId === this.currentUserId;
+      const member = this.group?.members?.find(m => m.userId === msg.senderId);
+      media.sentFromId = msg.senderId;
+      media.sentFromFirstName = isSent ? (this.currentUser?.firstName ?? '') : (msg.senderFirstName || member?.firstName || '');
+      media.sentFromLastName = isSent ? (this.currentUser?.lastName ?? '') : (msg.senderLastName || member?.lastName || '');
+      media.sentFromUsername = isSent ? (this.currentUser?.username ?? '') : (msg.senderUsername || member?.username || '');
+      media.sentToId = this.group?.id ?? this.recipientId ?? 0;
+      media.sentToFirstName = this.group?.name ?? '';
+      media.sentToLastName = '';
+      media.sentToUsername = '';
+    } else {
+      const isSent = msg.senderId === this.currentUserId;
+      media.sentFromId = isSent ? (this.currentUser?.id ?? 0) : (this.recipient?.id ?? 0);
+      media.sentFromFirstName = isSent ? (this.currentUser?.firstName ?? '') : (this.recipient?.firstName ?? '');
+      media.sentFromLastName = isSent ? (this.currentUser?.lastName ?? '') : (this.recipient?.lastName ?? '');
+      media.sentFromUsername = isSent ? (this.currentUser?.username ?? '') : (this.recipient?.username ?? '');
+      media.sentToId = isSent ? (this.recipient?.id ?? 0) : (this.currentUser?.id ?? 0);
+      media.sentToFirstName = isSent ? (this.recipient?.firstName ?? '') : (this.currentUser?.firstName ?? '');
+      media.sentToLastName = isSent ? (this.recipient?.lastName ?? '') : (this.currentUser?.lastName ?? '');
+      media.sentToUsername = isSent ? (this.recipient?.username ?? '') : (this.currentUser?.username ?? '');
+    }
+
     media.createdAt = new Date(msg.createdAt);
     media.modifiedAt = new Date(msg.modifiedAt);
     return media;

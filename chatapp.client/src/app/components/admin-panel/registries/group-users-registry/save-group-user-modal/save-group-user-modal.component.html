@@ -13,6 +13,14 @@
       <label class="form-label">User ID</label>
       <input type="number" class="form-control" [(ngModel)]="model.userId" name="userId" required>
     </div>
+    <div class="mb-3">
+      <label class="form-label">Role</label>
+      <select class="form-select" [(ngModel)]="model.role" name="role">
+        <option [ngValue]="0">Member</option>
+        <option [ngValue]="1">Admin</option>
+        <option [ngValue]="2">Owner</option>
+      </select>
+    </div>
   </form>
 </div>
 <div mat-dialog-actions>

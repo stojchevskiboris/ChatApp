@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { AddContactDialogComponent } from '../dialogs/add-contact-dialog/add-contact-dialog.component';
+import { CreateGroupDialogComponent } from '../dialogs/create-group-dialog/create-group-dialog.component';
+import { EditGroupDialogComponent, EditGroupDialogResult } from '../dialogs/edit-group-dialog/edit-group-dialog.component';
 import { MatDialog } from '@angular/material/dialog';
 import { RequestService } from '../../services/request.service';
 import { ToastrService } from 'ngx-toastr';
@@ -7,6 +9,9 @@ import { RequestStatusEnum } from '../../models/enums/request-status-enum';
 import { RequestDetailsModel } from '../../models/request-details-model';
 import { UserViewModel } from '../../models/user-view-model';
 import { UserService } from '../../services/user.service';
+import { GroupService } from '../../services/group.service';
+import { GroupViewModel } from '../../models/group-view-model';
+import { GroupRoleEnum, getGroupRoleLabel } from '../../models/enums/group-role-enum';
 import { RemoveContactDialogComponent } from '../dialogs/remove-contact-dialog/remove-contact-dialog.component';
 import { SignalRService } from '../../services/signalr.service';
 import { AuthService } from '../../services/auth.service';
@@ -18,30 +23,38 @@ import { AuthService } from '../../services/auth.service';
   templateUrl: './contacts.component.html',
   styleUrls: ['./contacts.component.css'],
 })
-export class ContactsComponent implements OnInit {
+export class ContactsComponent implements OnInit, OnDestroy {
 
   dialog = inject(MatDialog);
   showArchivedRequests: boolean = false;
   currentUserId: number = null;
   requestStatusEnum: typeof RequestStatusEnum = RequestStatusEnum;
+  groupRoleEnum = GroupRoleEnum;
   loading: boolean = false;
   hasContactsLoaded: boolean = false;
+  hasGroupsLoaded: boolean = false;
   hasRequests: boolean = false;
   requestsCount: number = 0;
 
   contacts: UserViewModel[] = [];
+  groups: GroupViewModel[] = [];
   requests: RequestDetailsModel[] = [];
   archivedRequests: RequestDetailsModel[] = [];
   archivedRequestsSentFromCurrent: RequestDetailsModel[] = [];
   archivedRequestsSentToCurrent: RequestDetailsModel[] = [];
 
+  private readonly onGroupEvent = () => {
+    this.getGroups();
+  };
+
   constructor(
     private authService: AuthService,
     private userService: UserService,
     private requestService: RequestService,
+    private groupService: GroupService,
     private toastr: ToastrService,
     private signalrService: SignalRService
-  ) { 
+  ) {
     this.currentUserId = +this.authService.getUserId();
   }
 
@@ -50,15 +63,25 @@ export class ContactsComponent implements OnInit {
     this.connectSignalR();
   }
 
+  ngOnDestroy(): void {
+    const connection = this.signalrService.getHubConnection();
+    if (connection) {
+      connection.off('GroupUpdated', this.onGroupEvent);
+      connection.off('RemovedFromGroup', this.onGroupEvent);
+      connection.off('GroupDeleted', this.onGroupEvent);
+    }
+  }
+
   loadData() {
     this.getContacts();
+    this.getGroups();
     this.getPendingRequests();
     this.getArchivedRequests();
     this.getRequestsCount();
   }
 
   getContacts() {
-    var setFlag: boolean = true;
+    let setFlag: boolean = true;
     setTimeout(() => {
       if (setFlag) {
         this.hasContactsLoaded = false;
@@ -70,7 +93,7 @@ export class ContactsComponent implements OnInit {
         this.contacts = model;
         this.hasContactsLoaded = true;
       },
-      error: (err: any) => {
+      error: () => {
         setFlag = false;
         this.hasContactsLoaded = true;
       },
@@ -78,7 +101,31 @@ export class ContactsComponent implements OnInit {
         setFlag = false;
         this.hasContactsLoaded = true;
       }
-    })
+    });
+  }
+
+  getGroups() {
+    let setFlag: boolean = true;
+    setTimeout(() => {
+      if (setFlag) {
+        this.hasGroupsLoaded = false;
+      }
+    }, 200);
+    this.groupService.getMyGroups().subscribe({
+      next: (groups: GroupViewModel[]) => {
+        setFlag = false;
+        this.groups = groups || [];
+        this.hasGroupsLoaded = true;
+      },
+      error: () => {
+        setFlag = false;
+        this.hasGroupsLoaded = true;
+      },
+      complete: () => {
+        setFlag = false;
+        this.hasGroupsLoaded = true;
+      }
+    });
   }
 
   getPendingRequests() {
@@ -86,49 +133,47 @@ export class ContactsComponent implements OnInit {
       next: (model: RequestDetailsModel[]) => {
         this.requests = model;
       },
-      error: (err: any) => {
-        // console.log(err);
-      }
-    })
+      error: () => { }
+    });
   }
 
   getArchivedRequests() {
     this.requestService.getArchivedRequests().subscribe({
       next: (model: RequestDetailsModel[]) => {
         this.archivedRequests = model;
-        if (this.archivedRequests.length > 0){
+        if (this.archivedRequests.length > 0) {
           this.archivedRequestsSentFromCurrent = this.archivedRequests
             .filter(x => x.userFrom.id == this.currentUserId);
 
           this.archivedRequestsSentToCurrent = this.archivedRequests
-            .filter(x => x.userTo.id == this.currentUserId);          
+            .filter(x => x.userTo.id == this.currentUserId);
         }
       },
-      error: (err: any) => {
+      error: () => {
         this.toastr.warning('An unexpected error has occurred');
-      },
-      complete: () => {
       }
-    })
+    });
   }
 
   getRequestsCount() {
     this.requestService.getRequestsCount().subscribe({
       next: (count: number) => {
-        this.requestsCount = count
+        this.requestsCount = count;
         this.hasRequests = count > 0;
       },
-      error: (err: any) => {
-        // console.log(err);
-      },
-      complete: () => {
-      }
-    })
+      error: () => { }
+    });
   }
 
   connectSignalR() {
     this.signalrService.connect().then(() => {
-    })
+      const connection = this.signalrService.getHubConnection();
+      if (connection) {
+        connection.on('GroupUpdated', this.onGroupEvent);
+        connection.on('RemovedFromGroup', this.onGroupEvent);
+        connection.on('GroupDeleted', this.onGroupEvent);
+      }
+    });
   }
 
   addContacts() {
@@ -136,16 +181,45 @@ export class ContactsComponent implements OnInit {
       width: '90%',
     });
 
-    dialogRef.afterClosed().subscribe(result => {
+    dialogRef.afterClosed().subscribe(() => {
       this.loadData();
     });
   }
 
+  createGroup() {
+    const dialogRef = this.dialog.open(CreateGroupDialogComponent, {
+      width: '500px',
+      maxWidth: '95vw',
+    });
+
+    dialogRef.afterClosed().subscribe((createdGroup: GroupViewModel) => {
+      if (createdGroup) {
+        this.getGroups();
+      }
+    });
+  }
+
+  manageGroup(group: GroupViewModel, initialTab: number = 0) {
+    const dialogRef = this.dialog.open(EditGroupDialogComponent, {
+      width: '540px',
+      maxWidth: '95vw',
+      data: { groupId: group.id, initialTab }
+    });
+
+    dialogRef.afterClosed().subscribe((result: EditGroupDialogResult) => {
+      if (result) {
+        this.getGroups();
+      }
+    });
+  }
+
+  getRoleLabel(role: number | null | undefined): string {
+    return getGroupRoleLabel(role);
+  }
+
   removeContact(contact: UserViewModel): void {
     const dialogRef = this.dialog.open(RemoveContactDialogComponent, {
-      data: {
-        contact
-      },
+      data: { contact },
       width: '50%',
     });
 
@@ -234,16 +308,11 @@ export class ContactsComponent implements OnInit {
     this.loading = true;
     this.requestService.cancelRequest(userId)
       .subscribe({
-        next: (response: any) => {
-          if (response) {
-            this.loading = false
-          } else {
-            this.loading = false
-          }
+        next: () => {
+          this.loading = false;
         },
         error: () => {
-          // console.log("Error cancelling request");
-          this.loading = false
+          this.loading = false;
         },
         complete: () => {
           this.loading = false;
@@ -259,7 +328,7 @@ export class ContactsComponent implements OnInit {
 
   changeActiveTab() {
     this.loadData();
-    this.showArchivedRequests = false
+    this.showArchivedRequests = false;
   }
 
   getRequestStatus(requestStatusId: number): string {

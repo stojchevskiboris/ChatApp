@@ -39,6 +39,7 @@
               </th>
               <th>Group ID</th>
               <th>User ID</th>
+              <th>Role</th>
               <th>Created At</th>
               <th>Actions</th>
             </tr>
@@ -49,6 +50,7 @@
               <td>{{ gu.id }}</td>
               <td>{{ gu.groupId }}</td>
               <td>{{ gu.userId }}</td>
+              <td>{{ gu.roleName || (gu.role === 2 ? 'Owner' : gu.role === 1 ? 'Admin' : 'Member') }}</td>
               <td>{{ gu.createdAt | date:'short' }}</td>
               <td>
                 <button class="btn btn-outline-danger btn-sm" (click)="deleteGroupUser(gu.id)">

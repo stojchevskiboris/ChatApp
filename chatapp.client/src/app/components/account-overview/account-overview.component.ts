@@ -4,6 +4,8 @@ import { AuthService } from '../../services/auth.service';
 import { UserViewModel } from '../../models/user-view-model';
 import { MatDialog } from '@angular/material/dialog';
 import { AddContactDialogComponent } from '../dialogs/add-contact-dialog/add-contact-dialog.component';
+import { CreateGroupDialogComponent } from '../dialogs/create-group-dialog/create-group-dialog.component';
+import { GroupViewModel } from '../../models/group-view-model';
 import { SignOutDialogComponent } from '../dialogs/sign-out-dialog/sign-out-dialog.component';
 import { RequestService } from '../../services/request.service';
 import { UserService } from '../../services/user.service';
@@ -33,6 +35,7 @@ export class AccountOverviewComponent {
 
   @Output() resetChat = new EventEmitter<number>();
   @Output() contactsEmitter = new EventEmitter();
+  @Output() groupCreatedEmitter = new EventEmitter<GroupViewModel>();
   userInitials: string = '';
   currentUser: UserViewModel = new UserViewModel();
   dialog = inject(MatDialog);
@@ -130,6 +133,19 @@ export class AccountOverviewComponent {
       // console.log(`Dialog result: ${result}`);
     });
 
+  }
+
+  createGroup() {
+    const dialogRef = this.dialog.open(CreateGroupDialogComponent, {
+      width: '500px',
+      maxWidth: '95vw',
+    });
+
+    dialogRef.afterClosed().subscribe((createdGroup: GroupViewModel) => {
+      if (createdGroup) {
+        this.groupCreatedEmitter.emit(createdGroup);
+      }
+    });
   }
 
   logout() {

@@ -6,6 +6,8 @@ namespace ChatApp.Server.Services.Interfaces
     {
         List<GroupUserViewModel> GetAllGroupUsers();
         List<GroupUserViewModel> GetGroupUsersByGroupId(int groupId);
+        List<int> GetUserIdsByGroupId(int groupId);
+        List<int> GetGroupIdsByUserId(int userId);
         GroupUserViewModel GetGroupUserById(int id);
         GroupUserViewModel CreateGroupUser(GroupUserViewModel model);
         bool DeleteUsersByGroupId(int id);

@@ -17,6 +17,8 @@ namespace ChatApp.Server.Domain.Models
 
         public User User { get; set; }
 
+        public int Role { get; set; } = 0;
+
         [Required]
         public DateTime CreatedAt { get; set; }
 

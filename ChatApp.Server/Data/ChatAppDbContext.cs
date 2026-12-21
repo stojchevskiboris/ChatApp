@@ -45,6 +45,10 @@ namespace ChatApp.Server.Data
                 .HasForeignKey(gu => gu.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            modelBuilder.Entity<GroupUser>()
+                .HasIndex(gu => new { gu.GroupId, gu.UserId })
+                .IsUnique();
+
             // UserContact relationships
             modelBuilder.Entity<UserContact>()
                 .HasOne(uc => uc.User)
@@ -118,6 +122,10 @@ namespace ChatApp.Server.Data
 
             modelBuilder.Entity<Group>()
                 .Navigation(g => g.CreatedByUser)
+                .AutoInclude();
+
+            modelBuilder.Entity<Group>()
+                .Navigation(g => g.ProfilePicture)
                 .AutoInclude();
 
             modelBuilder.Entity<Group>()

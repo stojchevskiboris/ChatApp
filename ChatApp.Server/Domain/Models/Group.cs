@@ -10,6 +10,9 @@ namespace ChatApp.Server.Domain.Models
         [MaxLength(255)]
         public string Name { get; set; }
 
+        [MaxLength(1000)]
+        public string? Description { get; set; }
+
         [Required]
         public int CreatedByUserId { get; set; }
 

@@ -5,5 +5,7 @@ namespace ChatApp.Server.Data.Interfaces
 {
     public interface IGroupRepository : IRepository<Group>
     {
+        List<Group> GetGroupsByUserId(int userId);
+        Group? GetGroupWithDetails(int groupId);
     }
 }

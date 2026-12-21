@@ -16,6 +16,8 @@ namespace ChatApp.Server.Services.Implementations
         private readonly IMessageRepository _messageRepository;
         private readonly IUserRepository _userRepository;
         private readonly IRecipientRepository _recipientRepository;
+        private readonly IGroupRepository _groupRepository;
+        private readonly IGroupUserRepository _groupUserRepository;
         private readonly IDictionary<string, int> _connection;
         private readonly IPushNotificationService _pushNotificationService;
 
@@ -23,12 +25,16 @@ namespace ChatApp.Server.Services.Implementations
             IMessageRepository messageRepository,
             IUserRepository userRepository,
             IRecipientRepository recipientRepository,
+            IGroupRepository groupRepository,
+            IGroupUserRepository groupUserRepository,
             IDictionary<string, int> connection,
             IPushNotificationService pushNotificationService)
         {
             _messageRepository = messageRepository;
             _userRepository = userRepository;
             _recipientRepository = recipientRepository;
+            _groupRepository = groupRepository;
+            _groupUserRepository = groupUserRepository;
             _connection = connection;
             _pushNotificationService = pushNotificationService;
         }
@@ -41,22 +47,29 @@ namespace ChatApp.Server.Services.Implementations
             }
 
             var currentUserId = Context.GetCurrentUserId();
+            var queryWords = model.Query.ToLower().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-            var result = new List<MessageViewModel>();
-
-            if (!string.IsNullOrWhiteSpace(model.Query))
+            if (model.IsGroup)
             {
-                var queryWords = model.Query.ToLower().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (!IsUserInGroup(model.RecipientId, currentUserId))
+                {
+                    return new List<MessageViewModel>();
+                }
 
-                result = _messageRepository.GetMessagesBySenderAndRecipient(model.RecipientId, currentUserId).Where(x =>
+                return _messageRepository.GetMessagesByGroupId(model.RecipientId).Where(x =>
                     !x.HasMedia &&
                     queryWords.All(word =>
-                        x.Content.Trim().ToLower().Contains(word)
+                        (x.Content ?? string.Empty).Trim().ToLower().Contains(word)
                     )
                 ).ToList().MapToViewModelList();
             }
 
-            return result;
+            return _messageRepository.GetMessagesBySenderAndRecipient(model.RecipientId, currentUserId).Where(x =>
+                !x.HasMedia &&
+                queryWords.All(word =>
+                    (x.Content ?? string.Empty).Trim().ToLower().Contains(word)
+                )
+            ).ToList().MapToViewModelList();
         }
 
         public int SendMessage(MessageViewModel model)
@@ -64,15 +77,44 @@ namespace ChatApp.Server.Services.Implementations
             try
             {
                 var sender = _userRepository.Get(model.SenderId);
-                var userRecipient = _userRepository.Get(model.RecipientId);
-
-                if (sender == null || userRecipient == null)
+                if (sender == null)
                 {
-                    throw new CustomException("Invalid sender or recipient");
+                    throw new CustomException("Invalid sender");
                 }
 
-                var recipient = EnsureRecipient(sender, userRecipient);
+                var isGroupMessage = model.IsGroupMessage || (model.GroupId.HasValue && model.GroupId.Value > 0);
+                Recipient recipient;
+                User? userRecipient = null;
+                Group? groupRecipient = null;
 
+                if (isGroupMessage)
+                {
+                    var groupId = model.GroupId.HasValue && model.GroupId.Value > 0 ? model.GroupId.Value : model.RecipientId;
+                    groupRecipient = _groupRepository.GetGroupWithDetails(groupId);
+                    if (groupRecipient == null)
+                    {
+                        throw new CustomException("Invalid group recipient");
+                    }
+
+                    if (!groupRecipient.GroupUsers.Any(gu => gu.UserId == sender.Id))
+                    {
+                        throw new CustomException("You are not a member of this group");
+                    }
+
+                    recipient = EnsureGroupRecipient(groupRecipient);
+                }
+                else
+                {
+                    userRecipient = _userRepository.Get(model.RecipientId);
+                    if (userRecipient == null)
+                    {
+                        throw new CustomException("Invalid recipient");
+                    }
+
+                    recipient = EnsureRecipient(userRecipient);
+                }
+
+                var now = DateTime.UtcNow;
                 var message = new Message()
                 {
                     Sender = sender,
@@ -82,8 +124,8 @@ namespace ChatApp.Server.Services.Implementations
                     IsSeen = false,
                     IsDeleted = false,
                     ParentMessage = null,
-                    CreatedAt = DateTime.UtcNow,
-                    ModifiedAt = DateTime.UtcNow,
+                    CreatedAt = now,
+                    ModifiedAt = now,
                 };
 
                 _messageRepository.Create(message);
@@ -101,22 +143,70 @@ namespace ChatApp.Server.Services.Implementations
                         Url = model.Media.Url,
                         FileType = model.Media.FileType,
                         FileSize = model.Media.FileSize,
-                        CreatedAt = DateTime.UtcNow,
-                        ModifiedAt = DateTime.UtcNow
+                        CreatedAt = now,
+                        ModifiedAt = now
                     };
 
                     message.MediaContent = mediaContent;
-
                     _messageRepository.Update(message);
                 }
 
-                NotifyRecipient(sender, userRecipient, model);
+                if (isGroupMessage && groupRecipient != null)
+                {
+                    NotifyGroupMembers(sender, groupRecipient, model);
+                }
+                else if (userRecipient != null)
+                {
+                    NotifyRecipient(sender, userRecipient, model);
+                }
 
                 return message.Id;
             }
             catch
             {
                 return 0;
+            }
+        }
+
+        private void NotifyGroupMembers(User sender, Group group, MessageViewModel model)
+        {
+            try
+            {
+                var senderName = $"{sender.FirstName} {sender.LastName}".Trim();
+                if (string.IsNullOrWhiteSpace(senderName))
+                {
+                    senderName = sender.Username;
+                }
+
+                var messagePreview = $"{senderName}: {BuildMessagePreview(model)}";
+                var title = string.IsNullOrWhiteSpace(group.Name) ? "Group message" : group.Name;
+                var iconUrl = group.ProfilePicture?.Url ?? sender.ProfilePicture?.Url;
+
+                var otherMemberIds = group.GroupUsers
+                    .Select(gu => gu.UserId)
+                    .Where(id => id != sender.Id)
+                    .Distinct()
+                    .ToList();
+
+                foreach (var memberId in otherMemberIds)
+                {
+                    bool isOnline = _connection.Any(x => x.Value == memberId);
+                    if (isOnline)
+                    {
+                        continue;
+                    }
+
+                    _pushNotificationService.QueueNewMessageNotification(
+                        sender.Id,
+                        memberId,
+                        title,
+                        messagePreview,
+                        iconUrl);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error occurred while sending push notifications to group members");
             }
         }
 
@@ -185,7 +275,7 @@ namespace ChatApp.Server.Services.Implementations
                 : model.Content.Trim();
         }
 
-        private Recipient EnsureRecipient(User sender, User userRecipient)
+        private Recipient EnsureRecipient(User userRecipient)
         {
             var recipient = _recipientRepository.GetByUserId(userRecipient.Id);
             if (recipient == null)
@@ -194,6 +284,25 @@ namespace ChatApp.Server.Services.Implementations
                 {
                     RecipientUser = userRecipient,
                     RecipientTypeId = (int)RecipientTypeEnum.User,
+                    CreatedAt = DateTime.UtcNow,
+                    ModifiedAt = DateTime.UtcNow,
+                };
+
+                return _recipientRepository.Create(recipient);
+            }
+
+            return recipient;
+        }
+
+        private Recipient EnsureGroupRecipient(Group group)
+        {
+            var recipient = _recipientRepository.GetByGroupId(group.Id);
+            if (recipient == null)
+            {
+                recipient = new Recipient()
+                {
+                    RecipientGroup = group,
+                    RecipientTypeId = (int)RecipientTypeEnum.Group,
                     CreatedAt = DateTime.UtcNow,
                     ModifiedAt = DateTime.UtcNow,
                 };
@@ -215,45 +324,82 @@ namespace ChatApp.Server.Services.Implementations
 
             var result = new List<RecentChatViewModel>();
 
+            // Direct chats
             var contactIds = _userRepository.GetContactsByUserId(currentUserId);
-            if (contactIds.Count == 0)
+            if (contactIds.Count > 0)
             {
-                return new List<RecentChatViewModel>();
-            }
-
-            var query = _messageRepository.GetMessagesSentOrReceivedByUser(currentUserId);
-
-            if (!query.Any())
-            {
-                return new List<RecentChatViewModel>();
-            }
-
-            foreach (var c in contactIds)
-            {
-                if (query.Any(x => x.Recipient.RecipientUser.Id == c || x.Sender.Id == c))
+                var query = _messageRepository.GetMessagesSentOrReceivedByUser(currentUserId);
+                if (query.Any())
                 {
-                    var mostRecentMessage = query.Where(x => x.Recipient.RecipientUser.Id == c || x.Sender.Id == c).FirstOrDefault();
-                    if (mostRecentMessage == null)
+                    foreach (var c in contactIds)
+                    {
+                        var mostRecentMessage = query.FirstOrDefault(x => x.Recipient.RecipientUser.Id == c || x.Sender.Id == c);
+                        if (mostRecentMessage == null)
+                        {
+                            continue;
+                        }
+                        var isSentMessage = mostRecentMessage.Sender.Id == currentUserId;
+                        var recipient = isSentMessage ? mostRecentMessage.Recipient.RecipientUser : mostRecentMessage.Sender;
+
+                        result.Add(new RecentChatViewModel()
+                        {
+                            Id = mostRecentMessage.Id,
+                            IsGroup = false,
+                            GroupId = null,
+                            RecipientId = recipient.Id,
+                            RecipientUsername = recipient.Username,
+                            RecipientFirstName = recipient.FirstName,
+                            RecipientLastName = recipient.LastName,
+                            RecipientProfilePicture = recipient.ProfilePicture?.Url,
+                            SenderId = mostRecentMessage.Sender?.Id,
+                            SenderFirstName = mostRecentMessage.Sender?.FirstName,
+                            SenderLastName = mostRecentMessage.Sender?.LastName,
+                            Content = mostRecentMessage.Content,
+                            HasMedia = mostRecentMessage.HasMedia,
+                            MediaType = mostRecentMessage.MediaContent?.FileType ?? string.Empty,
+                            IsSeen = isSentMessage ? true : mostRecentMessage.IsSeen,
+                            IsSentMessage = isSentMessage,
+                            ParentMessageId = mostRecentMessage.ParentMessage?.Id,
+                            CreatedAt = mostRecentMessage.CreatedAt,
+                            ModifiedAt = mostRecentMessage.ModifiedAt,
+                        });
+                    }
+                }
+            }
+
+            // Group chats
+            var groupIds = _groupUserRepository.GetGroupIdsByUserId(currentUserId);
+            if (groupIds.Count > 0)
+            {
+                var groupMessages = _messageRepository.GetLatestMessagesForGroups(groupIds);
+                foreach (var groupId in groupIds)
+                {
+                    var mostRecentMessage = groupMessages.FirstOrDefault(x => x.Recipient?.RecipientGroup?.Id == groupId);
+                    if (mostRecentMessage == null || mostRecentMessage.Recipient?.RecipientGroup == null)
                     {
                         continue;
                     }
-                    var isSentMessage = mostRecentMessage.Sender.Id == currentUserId;
 
-                    var recipient = isSentMessage ?
-                        mostRecentMessage.Recipient.RecipientUser : mostRecentMessage.Sender;
+                    var group = mostRecentMessage.Recipient.RecipientGroup;
+                    var isSentMessage = mostRecentMessage.Sender?.Id == currentUserId;
 
                     result.Add(new RecentChatViewModel()
                     {
                         Id = mostRecentMessage.Id,
-                        RecipientId = recipient.Id,
-                        RecipientUsername = recipient.Username,
-                        RecipientFirstName = recipient.FirstName,
-                        RecipientLastName = recipient.LastName,
-                        RecipientProfilePicture = recipient.ProfilePicture?.Url,
+                        IsGroup = true,
+                        GroupId = group.Id,
+                        RecipientId = group.Id,
+                        RecipientUsername = string.Empty,
+                        RecipientFirstName = group.Name,
+                        RecipientLastName = string.Empty,
+                        RecipientProfilePicture = group.ProfilePicture?.Url,
+                        SenderId = mostRecentMessage.Sender?.Id,
+                        SenderFirstName = mostRecentMessage.Sender?.FirstName,
+                        SenderLastName = mostRecentMessage.Sender?.LastName,
                         Content = mostRecentMessage.Content,
                         HasMedia = mostRecentMessage.HasMedia,
                         MediaType = mostRecentMessage.MediaContent?.FileType ?? string.Empty,
-                        IsSeen = isSentMessage ? true : mostRecentMessage.IsSeen,
+                        IsSeen = true,
                         IsSentMessage = isSentMessage,
                         ParentMessageId = mostRecentMessage.ParentMessage?.Id,
                         CreatedAt = mostRecentMessage.CreatedAt,
@@ -268,10 +414,10 @@ namespace ChatApp.Server.Services.Implementations
 
                 result = result.Where(x =>
                     queryWords.All(word =>
-                        x.RecipientFirstName.ToLower().Contains(word) ||
-                        x.RecipientLastName.ToLower().Contains(word) ||
-                        x.RecipientUsername.ToLower().Contains(word) ||
-                        x.Content.ToLower().Contains(word)
+                        (x.RecipientFirstName ?? string.Empty).ToLower().Contains(word) ||
+                        (x.RecipientLastName ?? string.Empty).ToLower().Contains(word) ||
+                        (x.RecipientUsername ?? string.Empty).ToLower().Contains(word) ||
+                        (x.Content ?? string.Empty).ToLower().Contains(word)
                     )
                 ).ToList();
             }
@@ -286,6 +432,11 @@ namespace ChatApp.Server.Services.Implementations
             var message = _messageRepository.Get(messageId);
             if (message != null)
             {
+                if (message.Recipient?.RecipientTypeId == (int)RecipientTypeEnum.Group)
+                {
+                    return true;
+                }
+
                 message.IsSeen = true;
                 _messageRepository.Update(message);
 
@@ -307,7 +458,16 @@ namespace ChatApp.Server.Services.Implementations
             var message = _messageRepository.Get(messageId);
             if (message != null)
             {
-                if (message.Sender?.Id != currentUserId)
+                var isSender = message.Sender?.Id == currentUserId;
+                var isGroupAdminOrOwner = false;
+
+                if (!isSender && message.Recipient?.RecipientTypeId == (int)RecipientTypeEnum.Group && message.Recipient.RecipientGroup != null)
+                {
+                    var membership = _groupUserRepository.GetByGroupAndUserId(message.Recipient.RecipientGroup.Id, currentUserId);
+                    isGroupAdminOrOwner = membership != null && membership.Role >= (int)GroupRoleEnum.Admin;
+                }
+
+                if (!isSender && !isGroupAdminOrOwner)
                 {
                     return false;
                 }
@@ -320,21 +480,32 @@ namespace ChatApp.Server.Services.Implementations
             return false;
         }
 
-        public MessagesChatModel GetRecentMessages(int recipientUserId)
+        public MessagesChatModel GetRecentMessages(int recipientId, bool isGroup = false)
         {
-            var recipientUser = _userRepository.Get(recipientUserId);
             var currentUserId = Context.GetCurrentUserId();
+            List<Message> messages;
 
-
-            if (recipientUser == null)
+            if (isGroup)
             {
-                return new MessagesChatModel();
+                if (!IsUserInGroup(recipientId, currentUserId))
+                {
+                    return new MessagesChatModel();
+                }
+
+                messages = _messageRepository.GetMessagesByGroupId(recipientId);
             }
+            else
+            {
+                var recipientUser = _userRepository.Get(recipientId);
+                if (recipientUser == null)
+                {
+                    return new MessagesChatModel();
+                }
 
-            var messages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, recipientUserId);
-
-            _messageRepository.UpdateMessagesSeen(messages, currentUserId);
-            _pushNotificationService.ResetThrottle(currentUserId, recipientUserId);
+                messages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, recipientId);
+                _messageRepository.UpdateMessagesSeen(messages, currentUserId);
+                _pushNotificationService.ResetThrottle(currentUserId, recipientId);
+            }
 
             var result = messages
                 .Take(30)
@@ -357,25 +528,39 @@ namespace ChatApp.Server.Services.Implementations
 
         public MessagesChatModel FetchOlderMessages(MessagesHttpRequest model)
         {
-            var recipientUser = _userRepository.Get(model.RecipientId);
             var currentUserId = Context.GetCurrentUserId();
-
-            if (recipientUser == null)
+            var oldestMessageBefore = _messageRepository.Get(model.OldestMessageId);
+            if (oldestMessageBefore == null)
             {
-                return new MessagesChatModel();
+                return new MessagesChatModel { OldestMessageId = -2 };
             }
 
-            var oldestMessageBefore = _messageRepository.Get(model.OldestMessageId);
+            List<Message> sourceMessages;
+            if (model.IsGroup)
+            {
+                if (!IsUserInGroup(model.RecipientId, currentUserId))
+                {
+                    return new MessagesChatModel();
+                }
+                sourceMessages = _messageRepository.GetMessagesByGroupId(model.RecipientId);
+            }
+            else
+            {
+                var recipientUser = _userRepository.Get(model.RecipientId);
+                if (recipientUser == null)
+                {
+                    return new MessagesChatModel();
+                }
+                sourceMessages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, model.RecipientId);
+            }
 
-            var result = _messageRepository
-                .GetMessagesBySenderAndRecipient(currentUserId, model.RecipientId)
+            var result = sourceMessages
                 .Where(x => x.CreatedAt < oldestMessageBefore.CreatedAt)
                 .Take(30)
                 .OrderBy(x => x.CreatedAt)
                 .ToList();
 
             var oldestMessageAfter = result.FirstOrDefault();
-
             var oldestMessageId = oldestMessageAfter?.Id ?? 0;
             if (oldestMessageAfter == null && result.Any())
             {
@@ -395,18 +580,33 @@ namespace ChatApp.Server.Services.Implementations
 
         public MessagesChatModel FetchMessagesNewerThanMessageId(MessagesHttpRequest model)
         {
-            var recipientUser = _userRepository.Get(model.RecipientId);
             var currentUserId = Context.GetCurrentUserId();
-
-            if (recipientUser == null)
+            var oldestMessage = _messageRepository.Get(model.OldestMessageId);
+            if (oldestMessage == null)
             {
-                return new MessagesChatModel();
+                return new MessagesChatModel { OldestMessageId = -2 };
             }
 
-            var oldestMessage = _messageRepository.Get(model.OldestMessageId);
+            List<Message> sourceMessages;
+            if (model.IsGroup)
+            {
+                if (!IsUserInGroup(model.RecipientId, currentUserId))
+                {
+                    return new MessagesChatModel();
+                }
+                sourceMessages = _messageRepository.GetMessagesByGroupId(model.RecipientId);
+            }
+            else
+            {
+                var recipientUser = _userRepository.Get(model.RecipientId);
+                if (recipientUser == null)
+                {
+                    return new MessagesChatModel();
+                }
+                sourceMessages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, model.RecipientId);
+            }
 
-            var result = _messageRepository
-                .GetMessagesBySenderAndRecipient(currentUserId, model.RecipientId)
+            var result = sourceMessages
                 .Where(x => x.CreatedAt >= oldestMessage.CreatedAt)
                 .OrderBy(x => x.CreatedAt)
                 .ToList();
@@ -428,22 +628,44 @@ namespace ChatApp.Server.Services.Implementations
             };
         }
 
-        public List<SharedMediaViewModel> GetSharedMedia(int recipientId)
+        public List<SharedMediaViewModel> GetSharedMedia(int recipientId, bool isGroup = false)
         {
             var currentUserId = Context.GetCurrentUserId();
             var currentUser = _userRepository.Get(currentUserId);
-            var recipientUser = _userRepository.Get(recipientId);
-
-            if (recipientUser == null || currentUser == null)
+            if (currentUser == null)
             {
                 return new List<SharedMediaViewModel>();
             }
 
-            var sharedMediaMessages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, recipientId)
+            List<Message> sourceMessages;
+            if (isGroup)
+            {
+                if (!IsUserInGroup(recipientId, currentUserId))
+                {
+                    return new List<SharedMediaViewModel>();
+                }
+                sourceMessages = _messageRepository.GetMessagesByGroupId(recipientId);
+            }
+            else
+            {
+                var recipientUser = _userRepository.Get(recipientId);
+                if (recipientUser == null)
+                {
+                    return new List<SharedMediaViewModel>();
+                }
+                sourceMessages = _messageRepository.GetMessagesBySenderAndRecipient(currentUserId, recipientId);
+            }
+
+            var sharedMediaMessages = sourceMessages
                 .Where(x => x.HasMedia && x.MediaContent != null)
                 .ToList();
 
             return sharedMediaMessages.MapToSharedMediaModelList();
+        }
+
+        private bool IsUserInGroup(int groupId, int userId)
+        {
+            return _groupUserRepository.GetByGroupAndUserId(groupId, userId) != null;
         }
     }
 }

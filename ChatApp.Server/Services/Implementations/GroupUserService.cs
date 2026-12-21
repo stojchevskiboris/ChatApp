@@ -34,24 +34,23 @@ namespace ChatApp.Server.Services.Implementations
                 throw new CustomException("Nonexisting group");
             }
 
-            var existingGroupUser = _groupUserRepository.GetAll()
-                .Where(x => x.User.Id == model.UserId && x.Group.Id == model.GroupId).Any();
-            if (existingGroupUser)
+            var existingGroupUser = _groupUserRepository.GetByGroupAndUserId(model.GroupId, model.UserId);
+            if (existingGroupUser != null)
             {
                 throw new CustomException("User already existing in group");
             }
 
             var groupUser = new GroupUser()
             {
-                User = user,
-                Group = group,
+                UserId = user.Id,
+                GroupId = group.Id,
+                Role = model.Role,
                 CreatedAt = DateTime.UtcNow,
                 ModifiedAt = DateTime.UtcNow
             };
 
             var newGroupUser = _groupUserRepository.Create(groupUser);
-
-            return newGroupUser.MapToViewModel();
+            return (_groupUserRepository.GetByGroupAndUserId(newGroupUser.GroupId, newGroupUser.UserId) ?? newGroupUser).MapToViewModel();
         }
 
         public bool DeleteUsersByGroupId(int groupId)
@@ -81,12 +80,7 @@ namespace ChatApp.Server.Services.Implementations
             _groupUserRepository.Delete(id);
 
             groupUser = _groupUserRepository.Get(id);
-            if (groupUser == null)
-            {
-                return true;
-            }
-
-            return false;
+            return groupUser == null;
         }
 
         public List<GroupUserViewModel> GetAllGroupUsers()
@@ -104,10 +98,19 @@ namespace ChatApp.Server.Services.Implementations
                 .MapToViewModelList();
         }
 
+        public List<int> GetUserIdsByGroupId(int groupId)
+        {
+            return _groupUserRepository.GetUserIdsByGroupId(groupId);
+        }
+
+        public List<int> GetGroupIdsByUserId(int userId)
+        {
+            return _groupUserRepository.GetGroupIdsByUserId(userId);
+        }
+
         public GroupUserViewModel GetGroupUserById(int id)
         {
             var groupUser = GetGroupUserDomainById(id);
-
             return groupUser.MapToViewModel();
         }
 
