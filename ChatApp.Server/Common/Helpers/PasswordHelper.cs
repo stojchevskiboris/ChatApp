@@ -76,6 +76,22 @@ namespace ChatApp.Server.Common.Helpers
             return streamReader.ReadToEnd();
         }
 
+        public static string EncryptForTest(string plainText)
+        {
+            using (Aes aes = GetEncryptionAlgorithm())
+            using (MemoryStream memoryStream = new MemoryStream())
+            {
+                using (ICryptoTransform encryptor = aes.CreateEncryptor(aes.Key, aes.IV))
+                using (CryptoStream cryptoStream = new CryptoStream(memoryStream, encryptor, CryptoStreamMode.Write, leaveOpen: true))
+                using (StreamWriter streamWriter = new StreamWriter(cryptoStream))
+                {
+                    streamWriter.Write(plainText);
+                }
+
+                return Convert.ToBase64String(memoryStream.ToArray());
+            }
+        }
+
         private static Aes GetEncryptionAlgorithm()
         {
             Aes aes = Aes.Create();
